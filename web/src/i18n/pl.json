@@ -1,0 +1,178 @@
+{
+  "app": {
+    "title": "QNX Pulse Studio",
+    "subtitle": "Kokpit Telemetrii Hosta i Walidator Buildfile dla QNX 8.0",
+    "badge": "QNX SDP 8.0"
+  },
+  "nav": {
+    "telemetry": "Telemetria na żywo",
+    "processes": "Inspektor Procesów",
+    "buildValidator": "Walidator .build"
+  },
+  "connection": {
+    "targetLabel": "Adres celu QNX",
+    "presetLocal": "QEMU Lokalnie",
+    "presetLan": "Sprzęt IP",
+    "connect": "Odśwież",
+    "pause": "Wstrzymaj",
+    "resume": "Wznów",
+    "connected": "Połączono",
+    "connecting": "Łączenie...",
+    "offline": "Cel wyłączony",
+    "error": "Błąd połączenia",
+    "offlineTitle": "Brak połączenia z celem QNX",
+    "offlineHint": "Uruchom wirtualny QNX 8.0 w QEMU lub fizyczną płytkę z agentem qnx-pulse-agent na porcie 8080, a następnie kliknij Odśwież.",
+    "rttLabel": "Opóźnienie HTTP",
+    "pollRate": "Odświeżanie 1s"
+  },
+  "theme": {
+    "light": "Jasny",
+    "dark": "Ciemny",
+    "toggleLabel": "Przełącz motyw kolorystyczny"
+  },
+  "language": {
+    "label": "Język",
+    "en": "EN",
+    "pl": "PL"
+  },
+  "kpi": {
+    "ipcAvg": "Natywne opóźnienie IPC",
+    "ipcSub": "MsgSend / MsgReply (ClockCycles)",
+    "rtJitter": "Jitter czasu rzeczywistego",
+    "rtSub": "SCHED_FIFO (prio 20) vs SCHED_OTHER",
+    "memory": "Wolny RAM systemu",
+    "memorySub": "Pula pamięci sysram",
+    "resmgr": "Resource Manager",
+    "resmgrSub": "Odczyty urządzenia /dev/qnxpulse",
+    "uptime": "Czas pracy QNX",
+    "cpuClock": "Zegar TSC"
+  },
+  "charts": {
+    "ipcTitle": "Historia opóźnień IPC mikrojądra QNX",
+    "ipcSubtitle": "Średnie z serii pomiarów sprzętowym licznikiem ClockCycles()",
+    "min": "Min",
+    "avg": "Średnia",
+    "p99": "P99",
+    "max": "Maks",
+    "samples": "Liczba próbek",
+    "noData": "Oczekiwanie na pomiary IPC z celu QNX...",
+    "schedTitle": "Determinizm planisty czasu rzeczywistego",
+    "schedSubtitle": "Odchylenie wybudzenia co 10 ms pod aktualnym obciążeniem",
+    "fifoLabel": "SCHED_FIFO (Priorytet 20)",
+    "otherLabel": "SCHED_OTHER (Priorytet 9)",
+    "avgLabel": "Średni jitter",
+    "maxLabel": "Maks. jitter"
+  },
+  "controls": {
+    "title": "Sterowanie obciążeniem i symulacją awarii",
+    "subtitle": "Wywołaj obciążenie CPU lub zasymuluj zacięcie IPC w działającym QNX",
+    "stressBtn": "Test obciążenia CPU (10s)",
+    "stressActive": "Obciążenie aktywne",
+    "faultEnable": "Wstrzyknij awarię IPC",
+    "faultDisable": "Wyłącz awarię IPC",
+    "exportBtn": "Eksportuj ślad JSON",
+    "devCommandHint": "Możesz też sterować z powłoki QNX: echo stress > /dev/qnxpulse"
+  },
+  "slogs": {
+    "title": "Strumień zdarzeń QNX slog2",
+    "subtitle": "Natywne logi systemowe przechwycone z bufora qnx_pulse_agent",
+    "empty": "Brak zdarzeń slog2 w buforze.",
+    "severityCritical": "KRYT",
+    "severityError": "BŁĄD",
+    "severityWarning": "OSTRZ",
+    "severityInfo": "INFO"
+  },
+  "procs": {
+    "title": "Inspektor procesów i wątków /proc",
+    "subtitle": "Odczyt na żywo przez DCMD_PROC_INFO i DCMD_PROC_MAPDEBUG_BASE",
+    "searchPlaceholder": "Filtruj po nazwie procesu, PID lub polityce...",
+    "pid": "PID",
+    "binary": "Plik binarny",
+    "threads": "Wątki",
+    "priority": "Priorytet",
+    "policy": "Polityka",
+    "empty": "Brak pasujących procesów.",
+    "countLabel": "Procesy"
+  },
+  "validator": {
+    "title": "Statyczny analizator plików .build dla QNX 8.0",
+    "subtitle": "Wykrywa przestarzałe sterowniki sieciowe QNX 7, błędy uprawnień i brakujące elementy rozruchu przed mkifs",
+    "presetValid": "Wczytaj poprawny QNX 8.0",
+    "presetBroken": "Wczytaj błędny / QNX 7",
+    "presetMinimal": "Wczytaj minimalny IFS",
+    "analyzeBtn": "Sprawdź plik .build",
+    "clearBtn": "Wyczyść",
+    "scoreLabel": "Ocena gotowości",
+    "profileLabel": "Wykryty profil",
+    "profileQnx8": "QNX 8.0 (io-sock)",
+    "profileLegacy": "Starszy QNX 7 (io-pkt)",
+    "profileMinimal": "Minimalny obraz IFS",
+    "profileUnknown": "Własny / Niekompletny",
+    "errors": "Błędy",
+    "warnings": "Ostrzeżenia",
+    "infos": "Uwagi",
+    "lines": "Linie",
+    "passedTitle": "Plik .build przeszedł wszystkie testy QNX 8.0",
+    "passedDetail": "Nie wykryto przestarzałego io-pkt, ryzykownych uprawnień ani brakujących dyrektyw startowych.",
+    "linePrefix": "Linia",
+    "fixPrefix": "Rozwiązanie:",
+    "emptyPrompt": "Wklej zawartość pliku .build lub wczytaj przykład powyżej, aby uruchomić analizę."
+  },
+  "rules": {
+    "QNX_UNMATCHED_CLOSE_BRACE": {
+      "title": "Nieoczekiwany nawias zamykający '}'",
+      "detail": "Napotkano '}' bez odpowiadającego mu nawiasu otwierającego '{'.",
+      "suggestion": "Usuń nadmiarowy '}' lub sprawdź granice bloku inline."
+    },
+    "QNX8_LEGACY_IOPKT": {
+      "title": "Przestarzały stos sieciowy QNX 7 (io-pkt / devnp-*)",
+      "detail": "W QNX 8.0 usunięto io-pkt oraz sterowniki devnp-* na rzecz nowego stosu io-sock.",
+      "suggestion": "Zamień na 'io-sock' oraz odpowiednie sterowniki 'devs-*.so' / 'mods-*.so' (np. devs-vtnet_pci.so)."
+    },
+    "QNX8_LEGACY_XBIN": {
+      "title": "Przestarzała ścieżka /system/xbin (QNX 8.0.2+)",
+      "detail": "Od QNX SDP 8.0.2 pliki wykonywalne trafiają do /system/bin; /system/xbin może nie istnieć.",
+      "suggestion": "Zaktualizuj ścieżki z /system/xbin na /system/bin oraz 'bin/<nazwa>'."
+    },
+    "QNX_PERM_WORLD_WRITABLE": {
+      "title": "Zbyt szerokie uprawnienia zapisu dla wszystkich (777 / 666)",
+      "detail": "Każdy nieuprzywilejowany proces może nadpisać ten plik lub skrypt w obrazie.",
+      "suggestion": "Ogranicz uprawnienia do [perms=0755] dla programów lub [perms=0644] dla plików danych."
+    },
+    "QNX_QEMU_E1000_HINT": {
+      "title": "Wykryto sterownik sieciowy Intel e1000",
+      "detail": "Domyślne skrypty QNX 8.0 mkqnximage dla QEMU konfigurują kartę virtio-net (vtnet0 / devs-vtnet_pci.so).",
+      "suggestion": "Dla domyślnego obrazu QEMU z mkqnximage użyj devs-vtnet_pci.so oraz '-device virtio-net-pci'."
+    },
+    "QNX_UNCLOSED_OPEN_BRACE": {
+      "title": "Niedomknięty blok '{' w pliku .build",
+      "detail": "Brakuje {count} nawiasu(ów) zamykającego '}'. Narzędzie mkifs odrzuci plik.",
+      "suggestion": "Dodaj brakujący '}' na końcu bloku .bootstrap, .script lub pliku inline."
+    },
+    "QNX_MISSING_PROCNTO": {
+      "title": "Nie wykryto wpisu mikrojądra procnto",
+      "detail": "Botowalny obraz IFS wymaga mikrojądra procnto (np. procnto-smp-instr) w sekcji .bootstrap.",
+      "suggestion": "Jeśli to pełny plik IFS, dodaj procnto-smp-instr do .bootstrap (pomiń dla samych fragmentów)."
+    },
+    "QNX_MISSING_SCRIPT": {
+      "title": "Brak sekcji startowej [+script]",
+      "detail": "Mikrojądro wystartuje, ale brakuje skryptu uruchamiającego sterowniki i powłokę.",
+      "suggestion": "Dodaj blok '[+script] .script = { ... }' z uruchomieniem slogger2, konsoli i powłoki."
+    },
+    "QNX_MISSING_SLOGGER2": {
+      "title": "Demon slogger2 nie jest uruchamiany w skrypcie startowym",
+      "detail": "Sterowniki QNX, io-sock oraz telemetria slog2f() wymagają uruchomionego slogger2.",
+      "suggestion": "Uruchom 'slogger2' na początku bloku [+script] i dołącz bibliotekę libslog2.so."
+    },
+    "QNX8_IOSOCK_NO_DRIVER": {
+      "title": "io-sock uruchomiony bez jawnego sterownika sieciowego",
+      "detail": "Upewnij się, że obraz zawiera odpowiedni moduł devs-*.so lub mods-*.so.",
+      "suggestion": "Dodaj np. 'io-sock -d vtnet_pci' oraz plik 'lib/dll/devs-vtnet_pci.so'."
+    },
+    "QNX8_MODERN_NET_OK": {
+      "title": "Wykryto nowoczesny stos sieciowy QNX 8.0 (io-sock)",
+      "detail": "Plik .build korzysta z właściwej dla QNX 8.0 architektury sieciowej io-sock.",
+      "suggestion": "Przed ifconfig i demonami sieciowymi warto użyć 'waitfor /dev/socket'."
+    }
+  }
+}

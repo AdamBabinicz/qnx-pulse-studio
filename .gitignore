@@ -1,0 +1,21 @@
+# Local scratchpad & notes (excluded from Git)
+pliki/
+
+# Next.js / Node.js
+web/node_modules/
+web/.next/
+web/out/
+web/.env*
+web/npm-debug.log*
+
+# QNX compiled binaries & generated QEMU disk images
+qnx-agent/qnx-pulse-agent
+qnx-agent/qnx-pulse-agent-*
+qnx-vm/output/
+qnx-vm/local/misc_files/
+qnx-vm/local/ssh-ident
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.log

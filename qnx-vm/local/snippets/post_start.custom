@@ -1,0 +1,7 @@
+# local/snippets/post_start.custom
+# Commands executed from post_startup.sh. Executed at the end of system startup whether slm is in use
+# or not
+if [ -x /system/bin/qnx-pulse-agent ]; then
+    echo "---> Starting qnx-pulse-agent"
+    /system/bin/qnx-pulse-agent >/tmp/qnx-pulse-agent.log 2>&1 &
+fi

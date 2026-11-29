@@ -1,0 +1,113 @@
+#ifndef PULSE_AGENT_H
+#define PULSE_AGENT_H
+
+#include <pthread.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define PULSE_AGENT_VERSION   "1.0.0"
+#define PULSE_HTTP_PORT       8080
+#define PULSE_DEV_PATH        "/dev/qnxpulse"
+
+#define PULSE_MAX_PROCS       32
+#define PULSE_PROC_NAME_LEN   48
+#define PULSE_MAX_SLOGS       24
+#define PULSE_SLOG_MSG_LEN    160
+#define PULSE_IPC_HIST_SIZE   32
+
+typedef struct {
+    int32_t  pid;
+    int32_t  num_threads;
+    int32_t  priority;
+    int32_t  policy;
+    char     name[PULSE_PROC_NAME_LEN];
+} pulse_proc_entry_t;
+
+typedef struct {
+    uint64_t timestamp_ms;
+    uint8_t  severity;
+    char     message[PULSE_SLOG_MSG_LEN];
+} pulse_slog_entry_t;
+
+typedef struct {
+    uint64_t timestamp_ms;
+    uint64_t uptime_sec;
+    uint64_t cycles_per_sec;
+
+    /* Native QNX MsgSend/MsgReceive/MsgReply latency (microseconds) */
+    uint64_t ipc_samples;
+    double   ipc_latency_avg_us;
+    double   ipc_latency_min_us;
+    double   ipc_latency_max_us;
+    double   ipc_latency_p99_us;
+    double   ipc_history_us[PULSE_IPC_HIST_SIZE];
+    uint32_t ipc_history_count;
+
+    /* Real-time determinism: SCHED_FIFO vs SCHED_OTHER wakeup jitter (us) */
+    double   rt_jitter_avg_us;
+    double   rt_jitter_max_us;
+    double   norm_jitter_avg_us;
+    double   norm_jitter_max_us;
+
+    /* Resource Manager (/dev/qnxpulse) & system controls */
+    uint32_t resmgr_reads;
+    uint32_t stress_active;
+    uint32_t stress_remaining_sec;
+    uint32_t fault_injected;
+
+    /* /proc memory & process inspection */
+    uint64_t mem_free_kb;
+    uint64_t mem_total_kb;
+    uint32_t proc_count;
+    pulse_proc_entry_t procs[PULSE_MAX_PROCS];
+
+    /* slog2 event mirror */
+    uint32_t slog_count;
+    pulse_slog_entry_t slogs[PULSE_MAX_SLOGS];
+
+    /* Target metadata */
+    char     os_version[32];
+    char     arch[32];
+    char     hostname[64];
+} pulse_telemetry_t;
+
+typedef struct {
+    pthread_mutex_t   lock;
+    volatile bool     running;
+    volatile uint32_t stress_end_sec;
+    volatile bool     fault_injected;
+    uint64_t          start_time_ms;
+    pulse_telemetry_t telemetry;
+} pulse_state_t;
+
+extern pulse_state_t g_pulse;
+
+/* Shared time & logging utilities (proc_and_slog.c) */
+uint64_t pulse_now_ms(void);
+uint64_t pulse_uptime_sec(void);
+int      pulse_slog_init(void);
+void     pulse_log(uint8_t severity, const char *fmt, ...);
+void     pulse_refresh_proc_info(void);
+
+/* Native QNX IPC & scheduler jitter benchmark (ipc_bench.c) */
+int      pulse_ipc_start(void);
+void     pulse_trigger_stress(uint32_t duration_sec);
+void     pulse_set_fault(bool enabled);
+
+/* QNX Resource Manager /dev/qnxpulse (resmgr.c) */
+int      pulse_resmgr_start(void);
+size_t   pulse_format_dev_status(char *buf, size_t max_len);
+
+/* HTTP/JSON telemetry & control server (http_server.c) */
+int      pulse_http_run(uint16_t port);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* PULSE_AGENT_H */

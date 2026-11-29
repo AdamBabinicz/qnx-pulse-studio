@@ -1,0 +1,3 @@
+# local/snippets/system_files.custom
+# Placeholder for local list of files to add to system partition
+[perms=755] bin/qnx-pulse-agent=C:/Users/legion/Documents/qnx-pulse-studio/qnx-agent/qnx-pulse-agent

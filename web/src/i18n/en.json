@@ -1,0 +1,178 @@
+{
+  "app": {
+    "title": "QNX Pulse Studio",
+    "subtitle": "Host Telemetry Cockpit & Buildfile Validator for QNX 8.0",
+    "badge": "QNX SDP 8.0"
+  },
+  "nav": {
+    "telemetry": "Live Telemetry",
+    "processes": "Process Inspector",
+    "buildValidator": ".build Validator"
+  },
+  "connection": {
+    "targetLabel": "Target Endpoint",
+    "presetLocal": "QEMU Local",
+    "presetLan": "Hardware IP",
+    "connect": "Refresh",
+    "pause": "Pause Poll",
+    "resume": "Resume Poll",
+    "connected": "Connected",
+    "connecting": "Connecting...",
+    "offline": "Target Offline",
+    "error": "Connection Error",
+    "offlineTitle": "QNX Target Unreachable",
+    "offlineHint": "Start your QNX 8.0 QEMU VM or physical board running qnx-pulse-agent on port 8080, then click Refresh.",
+    "rttLabel": "Host RTT",
+    "pollRate": "1s Live Poll"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "toggleLabel": "Toggle color theme"
+  },
+  "language": {
+    "label": "Language",
+    "en": "EN",
+    "pl": "PL"
+  },
+  "kpi": {
+    "ipcAvg": "Native IPC Latency",
+    "ipcSub": "MsgSend / MsgReply (ClockCycles)",
+    "rtJitter": "RT Wakeup Jitter",
+    "rtSub": "SCHED_FIFO (prio 20) vs SCHED_OTHER",
+    "memory": "System RAM Free",
+    "memorySub": "sysram typed memory pool",
+    "resmgr": "Resource Manager",
+    "resmgrSub": "/dev/qnxpulse read operations",
+    "uptime": "Target Uptime",
+    "cpuClock": "TSC Frequency"
+  },
+  "charts": {
+    "ipcTitle": "QNX Microkernel IPC Round-Trip History",
+    "ipcSubtitle": "Recent burst averages measured with hardware ClockCycles()",
+    "min": "Min",
+    "avg": "Avg",
+    "p99": "P99",
+    "max": "Max",
+    "samples": "Total Samples",
+    "noData": "Waiting for live IPC telemetry from QNX target...",
+    "schedTitle": "Real-Time Scheduler Determinism",
+    "schedSubtitle": "10 ms periodic wakeup overshoot under current load",
+    "fifoLabel": "SCHED_FIFO (Priority 20)",
+    "otherLabel": "SCHED_OTHER (Priority 9)",
+    "avgLabel": "Avg Jitter",
+    "maxLabel": "Max Jitter"
+  },
+  "controls": {
+    "title": "Target Stress & Fault Controls",
+    "subtitle": "Trigger live kernel contention or simulate IPC stalls on the QNX target",
+    "stressBtn": "Run 10s CPU Stress",
+    "stressActive": "Stress Active",
+    "faultEnable": "Inject IPC Fault",
+    "faultDisable": "Clear IPC Fault",
+    "exportBtn": "Export Trace JSON",
+    "devCommandHint": "Also controllable inside QNX shell via: echo stress > /dev/qnxpulse"
+  },
+  "slogs": {
+    "title": "QNX slog2 Event Stream",
+    "subtitle": "Native structured logs captured from qnx_pulse_agent buffer",
+    "empty": "No slog2 events received yet.",
+    "severityCritical": "CRIT",
+    "severityError": "ERR",
+    "severityWarning": "WARN",
+    "severityInfo": "INFO"
+  },
+  "procs": {
+    "title": "/proc Process & Thread Inspector",
+    "subtitle": "Live enumeration via DCMD_PROC_INFO and DCMD_PROC_MAPDEBUG_BASE",
+    "searchPlaceholder": "Filter by binary name, PID or policy...",
+    "pid": "PID",
+    "binary": "Binary",
+    "threads": "Threads",
+    "priority": "Priority",
+    "policy": "Policy",
+    "empty": "No matching processes found.",
+    "countLabel": "Processes"
+  },
+  "validator": {
+    "title": "QNX 8.0 .build Static Analyzer",
+    "subtitle": "Detect legacy QNX 7 networking, permission hazards, and missing boot components before mkifs",
+    "presetValid": "Load QNX 8.0 Valid",
+    "presetBroken": "Load Legacy / Broken",
+    "presetMinimal": "Load Minimal IFS",
+    "analyzeBtn": "Validate Buildfile",
+    "clearBtn": "Clear",
+    "scoreLabel": "Readiness Score",
+    "profileLabel": "Detected Profile",
+    "profileQnx8": "QNX 8.0 (io-sock)",
+    "profileLegacy": "Legacy QNX 7 (io-pkt)",
+    "profileMinimal": "Minimal Boot Image",
+    "profileUnknown": "Custom / Incomplete",
+    "errors": "Errors",
+    "warnings": "Warnings",
+    "infos": "Notes",
+    "lines": "Lines",
+    "passedTitle": "Buildfile Passed All QNX 8.0 Checks",
+    "passedDetail": "No legacy io-pkt drivers, permission hazards, or missing core directives detected.",
+    "linePrefix": "Line",
+    "fixPrefix": "Fix:",
+    "emptyPrompt": "Paste a QNX .build file or load a preset above to run static analysis."
+  },
+  "rules": {
+    "QNX_UNMATCHED_CLOSE_BRACE": {
+      "title": "Unexpected closing brace '}'",
+      "detail": "Found '}' without a matching opening '{' block.",
+      "suggestion": "Remove the stray '}' or verify inline script block boundaries."
+    },
+    "QNX8_LEGACY_IOPKT": {
+      "title": "Legacy QNX 7 networking stack (io-pkt / devnp-*)",
+      "detail": "QNX 8.0 removed io-pkt and devnp-* drivers in favor of the FreeBSD-based io-sock stack.",
+      "suggestion": "Replace with 'io-sock' and matching 'devs-*.so' / 'mods-*.so' drivers (e.g. devs-vtnet_pci.so)."
+    },
+    "QNX8_LEGACY_XBIN": {
+      "title": "Deprecated /system/xbin path (QNX 8.0.2+)",
+      "detail": "QNX SDP 8.0.2+ consolidated target binaries into /system/bin; /system/xbin may not exist.",
+      "suggestion": "Update references from /system/xbin to /system/bin and 'bin/<binary>'."
+    },
+    "QNX_PERM_WORLD_WRITABLE": {
+      "title": "World-writable permission (777 / 666)",
+      "detail": "Any unprivileged process can overwrite this binary or script in the target image.",
+      "suggestion": "Restrict permissions to [perms=0755] for executables or [perms=0644] for data files."
+    },
+    "QNX_QEMU_E1000_HINT": {
+      "title": "Intel e1000 NIC driver specified",
+      "detail": "Default QNX 8.0 mkqnximage QEMU scripts expect virtio-net (vtnet0 / devs-vtnet_pci.so).",
+      "suggestion": "If booting in QEMU with mkqnximage defaults, use devs-vtnet_pci.so and '-device virtio-net-pci'."
+    },
+    "QNX_UNCLOSED_OPEN_BRACE": {
+      "title": "Unclosed buildfile block '{'",
+      "detail": "{count} opening brace(s) lack a closing '}'. mkifs will fail to parse the image.",
+      "suggestion": "Add matching '}' at the end of the .bootstrap, .script, or inline file block."
+    },
+    "QNX_MISSING_PROCNTO": {
+      "title": "No procnto microkernel entry detected",
+      "detail": "Bootable IFS images require procnto (e.g. procnto-smp-instr) inside the .bootstrap block.",
+      "suggestion": "If this is a full IFS buildfile, add procnto-smp-instr to .bootstrap (ignore for partial snippets)."
+    },
+    "QNX_MISSING_SCRIPT": {
+      "title": "Missing [+script] startup section",
+      "detail": "Microkernel boots, but no startup script is defined to launch drivers or shell.",
+      "suggestion": "Add a '[+script] .script = { ... }' block with slogger2, serial driver, and shell."
+    },
+    "QNX_MISSING_SLOGGER2": {
+      "title": "slogger2 daemon not started in boot script",
+      "detail": "QNX drivers, io-sock, and slog2f() telemetry rely on slogger2 for structured logging.",
+      "suggestion": "Start 'slogger2' early inside your [+script] block and include libslog2.so."
+    },
+    "QNX8_IOSOCK_NO_DRIVER": {
+      "title": "io-sock launched without explicit network driver",
+      "detail": "Ensure matching devs-*.so or mods-*.so driver modules are included in the image.",
+      "suggestion": "Add e.g. 'io-sock -d vtnet_pci' and include 'lib/dll/devs-vtnet_pci.so'."
+    },
+    "QNX8_MODERN_NET_OK": {
+      "title": "Modern QNX 8.0 io-sock stack detected",
+      "detail": "Buildfile uses QNX 8.0 io-sock networking architecture.",
+      "suggestion": "Verify 'waitfor /dev/socket' before invoking ifconfig or starting network daemons."
+    }
+  }
+}
