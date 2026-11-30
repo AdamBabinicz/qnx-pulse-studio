@@ -20,7 +20,25 @@
 #include <time.h>
 #include <unistd.h>
 
-static slog2_buffer_t g_slog_buf = NULL;
+typedef struct {
+    int32_t  pid;
+    uint64_t cpu_ns;
+    double   last_pct;
+} proc_cpu_cache_t;
+
+static slog2_buffer_t   g_slog_buf = NULL;
+static pthread_mutex_t  g_cpu_cache_lock = PTHREAD_MUTEX_INITIALIZER;
+static proc_cpu_cache_t g_cpu_cache[PULSE_MAX_PROCS];
+static uint32_t         g_cpu_cache_count = 0U;
+static uint64_t         g_cpu_cache_ts_ns = 0ULL;
+
+static uint64_t monotonic_now_ns(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+        return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+    }
+    return 0ULL;
+}
 
 uint64_t pulse_now_ms(void) {
     struct timespec ts;
@@ -126,8 +144,18 @@ static uint64_t read_free_ram_kb(void) {
     return 0;
 }
 
+static const proc_cpu_cache_t *find_cached_proc(int32_t pid) {
+    for (uint32_t i = 0U; i < g_cpu_cache_count; i++) {
+        if (g_cpu_cache[i].pid == pid) {
+            return &g_cpu_cache[i];
+        }
+    }
+    return NULL;
+}
+
 void pulse_refresh_proc_info(void) {
     pulse_proc_entry_t tmp_procs[PULSE_MAX_PROCS];
+    uint64_t           tmp_cpu_ns[PULSE_MAX_PROCS];
     uint32_t proc_count = 0;
     uint32_t proc_total = 0;
 
@@ -165,6 +193,10 @@ void pulse_refresh_proc_info(void) {
                     int pol = sched_getscheduler(pid);
                     entry->policy = (pol >= 0) ? pol : 0;
 
+                    uint64_t cpu_ns = (uint64_t)info.utime + (uint64_t)info.stime;
+                    tmp_cpu_ns[proc_count] = cpu_ns;
+                    entry->cpu_time_ms = cpu_ns / 1000000ULL;
+
                     if (pid == 1) {
                         snprintf(entry->name, PULSE_PROC_NAME_LEN, "procnto");
                     } else {
@@ -190,6 +222,46 @@ void pulse_refresh_proc_info(void) {
         }
         closedir(dir);
     }
+
+    uint64_t mono_ns = monotonic_now_ns();
+    uint16_t ncpu = _syspage_ptr->num_cpu;
+    if (ncpu == 0U) {
+        ncpu = 1U;
+    }
+
+    pthread_mutex_lock(&g_cpu_cache_lock);
+    uint64_t dt_ns = (g_cpu_cache_ts_ns > 0ULL && mono_ns > g_cpu_cache_ts_ns)
+                         ? (mono_ns - g_cpu_cache_ts_ns)
+                         : 0ULL;
+    bool refresh_window = (g_cpu_cache_ts_ns == 0ULL || dt_ns >= 100000000ULL);
+
+    for (uint32_t i = 0U; i < proc_count; i++) {
+        const proc_cpu_cache_t *prev = find_cached_proc(tmp_procs[i].pid);
+        if (prev != NULL) {
+            if (refresh_window && dt_ns > 0ULL && tmp_cpu_ns[i] >= prev->cpu_ns) {
+                double pct = ((double)(tmp_cpu_ns[i] - prev->cpu_ns) * 100.0) /
+                             ((double)dt_ns * (double)ncpu);
+                if (pct < 0.0) pct = 0.0;
+                if (pct > 100.0) pct = 100.0;
+                tmp_procs[i].cpu_pct = pct;
+            } else {
+                tmp_procs[i].cpu_pct = prev->last_pct;
+            }
+        } else {
+            tmp_procs[i].cpu_pct = 0.0;
+        }
+    }
+
+    if (refresh_window) {
+        g_cpu_cache_count = proc_count;
+        for (uint32_t i = 0U; i < proc_count; i++) {
+            g_cpu_cache[i].pid = tmp_procs[i].pid;
+            g_cpu_cache[i].cpu_ns = tmp_cpu_ns[i];
+            g_cpu_cache[i].last_pct = tmp_procs[i].cpu_pct;
+        }
+        g_cpu_cache_ts_ns = mono_ns;
+    }
+    pthread_mutex_unlock(&g_cpu_cache_lock);
 
     uint64_t total_kb = read_total_ram_kb();
     uint64_t free_kb = read_free_ram_kb();

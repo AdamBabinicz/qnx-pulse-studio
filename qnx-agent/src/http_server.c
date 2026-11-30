@@ -197,6 +197,11 @@ static void build_telemetry_json(str_builder_t *sb) {
 
     sb_append(sb,
         "]},"
+        "\"pulse\":{"
+            "\"samples\":%llu,"
+            "\"avg_us\":%.3f,"
+            "\"p99_us\":%.3f"
+        "},"
         "\"scheduler\":{"
             "\"rt_policy\":\"SCHED_FIFO\","
             "\"rt_priority\":%d,"
@@ -216,6 +221,13 @@ static void build_telemetry_json(str_builder_t *sb) {
             "\"norm_miss_ratio\":%.6f,"
             "\"deadline_threshold_us\":%u"
         "},"
+        "\"prio_inversion\":{"
+            "\"runs\":%u,"
+            "\"last_inherit\":%s,"
+            "\"none_us\":%.3f,"
+            "\"inherit_us\":%.3f,"
+            "\"last_us\":%.3f"
+        "},"
         "\"resmgr_reads\":%u,"
         "\"stress_active\":%s,"
         "\"stress_remaining_sec\":%u,"
@@ -227,6 +239,9 @@ static void build_telemetry_json(str_builder_t *sb) {
         "},"
         "\"proc_total\":%u,"
         "\"procs\":[",
+        (unsigned long long)snap.pulse_samples,
+        snap.pulse_latency_avg_us,
+        snap.pulse_latency_p99_us,
         (int)PULSE_RT_PRIO,
         snap.rt_jitter_avg_us,
         snap.rt_jitter_max_us,
@@ -242,6 +257,11 @@ static void build_telemetry_json(str_builder_t *sb) {
         (unsigned long long)snap.norm_deadline_misses,
         snap.norm_miss_ratio,
         (unsigned)snap.deadline_threshold_us,
+        (unsigned)snap.prio_inv_runs,
+        snap.prio_inv_last_inherit ? "true" : "false",
+        snap.prio_inv_none_us,
+        snap.prio_inv_inherit_us,
+        snap.prio_inv_last_us,
         (unsigned)snap.resmgr_reads,
         snap.stress_active ? "true" : "false",
         (unsigned)snap.stress_remaining_sec,
@@ -256,13 +276,16 @@ static void build_telemetry_json(str_builder_t *sb) {
         char name_esc[128];
         json_escape(snap.procs[i].name, name_esc, sizeof(name_esc));
         sb_append(sb,
-            "%s{\"pid\":%d,\"name\":\"%s\",\"threads\":%d,\"priority\":%d,\"policy\":\"%s\"}",
+            "%s{\"pid\":%d,\"name\":\"%s\",\"threads\":%d,\"priority\":%d,"
+            "\"policy\":\"%s\",\"cpu_pct\":%.2f,\"cpu_ms\":%llu}",
             (i > 0) ? "," : "",
             snap.procs[i].pid,
             name_esc,
             snap.procs[i].num_threads,
             snap.procs[i].priority,
-            policy_to_str(snap.procs[i].policy)
+            policy_to_str(snap.procs[i].policy),
+            snap.procs[i].cpu_pct,
+            (unsigned long long)snap.procs[i].cpu_time_ms
         );
     }
 
@@ -619,6 +642,73 @@ static void handle_client(int client_fd, char *json_buf) {
             json_buf, HTTP_JSON_CAP,
             "{\"ok\":true,\"fault_injected\":%s}",
             target_state ? "true" : "false"
+        );
+        send_http_response(client_fd, 200, "OK", "application/json", json_buf, (size_t)len);
+        return;
+    }
+
+    if (strcmp(method, "POST") == 0 && strcmp(path, "/api/prio-inv") == 0) {
+        if (!is_authorized_mutation(req, header_len, query)) {
+            const char *unauth = "{\"error\":\"unauthorized\"}";
+            send_http_response(client_fd, 401, "Unauthorized", "application/json", unauth, strlen(unauth));
+            return;
+        }
+
+        bool single_mode = false;
+        bool inherit_val = true;
+
+        if (query != NULL) {
+            if (strstr(query, "inherit=1") != NULL || strstr(query, "inherit=true") != NULL) {
+                single_mode = true;
+                inherit_val = true;
+            } else if (strstr(query, "inherit=0") != NULL || strstr(query, "inherit=false") != NULL) {
+                single_mode = true;
+                inherit_val = false;
+            }
+        } else if (body_ptr[0] != '\0') {
+            if (strstr(body_ptr, "\"inherit\":true") != NULL || strstr(body_ptr, "\"inherit\": true") != NULL) {
+                single_mode = true;
+                inherit_val = true;
+            } else if (strstr(body_ptr, "\"inherit\":false") != NULL || strstr(body_ptr, "\"inherit\": false") != NULL) {
+                single_mode = true;
+                inherit_val = false;
+            }
+        }
+
+        if (single_mode) {
+            double blocked_us = 0.0;
+            if (pulse_run_prio_inversion_lab(inherit_val, &blocked_us) != 0) {
+                const char *err = "{\"error\":\"prio_inversion_lab_failed\"}";
+                send_http_response(client_fd, 500, "Internal Server Error", "application/json", err, strlen(err));
+                return;
+            }
+            int len = snprintf(
+                json_buf, HTTP_JSON_CAP,
+                "{\"ok\":true,\"mode\":\"single\",\"inherit\":%s,\"blocked_us\":%.3f}",
+                inherit_val ? "true" : "false", blocked_us
+            );
+            send_http_response(client_fd, 200, "OK", "application/json", json_buf, (size_t)len);
+            return;
+        }
+
+        double none_us = 0.0;
+        double inherit_us = 0.0;
+        if (pulse_run_prio_inversion_lab(false, &none_us) != 0) {
+            const char *err = "{\"error\":\"prio_inversion_lab_failed\"}";
+            send_http_response(client_fd, 500, "Internal Server Error", "application/json", err, strlen(err));
+            return;
+        }
+        usleep(20000);
+        if (pulse_run_prio_inversion_lab(true, &inherit_us) != 0) {
+            const char *err = "{\"error\":\"prio_inversion_lab_failed\"}";
+            send_http_response(client_fd, 500, "Internal Server Error", "application/json", err, strlen(err));
+            return;
+        }
+        double speedup = (inherit_us > 1.0) ? (none_us / inherit_us) : 1.0;
+        int len = snprintf(
+            json_buf, HTTP_JSON_CAP,
+            "{\"ok\":true,\"mode\":\"both\",\"none_us\":%.3f,\"inherit_us\":%.3f,\"speedup\":%.2f}",
+            none_us, inherit_us, speedup
         );
         send_http_response(client_fd, 200, "OK", "application/json", json_buf, (size_t)len);
         return;

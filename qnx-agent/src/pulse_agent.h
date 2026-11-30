@@ -30,6 +30,8 @@ typedef struct {
     int32_t  num_threads;
     int32_t  priority;
     int32_t  policy;
+    double   cpu_pct;
+    uint64_t cpu_time_ms;
     char     name[PULSE_PROC_NAME_LEN];
 } pulse_proc_entry_t;
 
@@ -55,6 +57,11 @@ typedef struct {
     double   ipc_history_us[PULSE_IPC_HIST_SIZE];
     uint32_t ipc_history_count;
 
+    /* Native asynchronous QNX Pulses (MsgSendPulse -> MsgReceivePulse) */
+    uint64_t pulse_samples;
+    double   pulse_latency_avg_us;
+    double   pulse_latency_p99_us;
+
     /* Real-time determinism: SCHED_FIFO vs SCHED_OTHER wakeup lateness (us) */
     double   rt_jitter_avg_us;
     double   rt_jitter_max_us;
@@ -71,6 +78,13 @@ typedef struct {
     double   norm_miss_ratio;
 
     uint32_t deadline_threshold_us;
+
+    /* Priority Inversion Lab (PTHREAD_PRIO_NONE vs PTHREAD_PRIO_INHERIT) */
+    uint32_t prio_inv_runs;
+    uint32_t prio_inv_last_inherit;
+    double   prio_inv_none_us;
+    double   prio_inv_inherit_us;
+    double   prio_inv_last_us;
 
     /* Resource Manager (/dev/qnxpulse) & system controls */
     uint32_t resmgr_reads;
@@ -116,12 +130,13 @@ int      pulse_slog_init(void);
 void     pulse_log(uint8_t severity, const char *fmt, ...);
 void     pulse_refresh_proc_info(void);
 
-/* Native QNX IPC & scheduler determinism benchmark (ipc_bench.c) */
+/* Native QNX IPC, Pulses, Scheduler & Priority Inversion benchmarks (ipc_bench.c) */
 int      pulse_ipc_start(void);
 void     pulse_trigger_stress(uint32_t duration_sec);
 void     pulse_trigger_stress_ex(uint32_t duration_sec, uint32_t stress_prio);
 void     pulse_set_fault(bool enabled);
 void     pulse_reset_stats(void);
+int      pulse_run_prio_inversion_lab(bool enable_inherit, double *out_blocked_us);
 
 /* QNX Resource Manager /dev/qnxpulse (resmgr.c) */
 int      pulse_resmgr_start(void);
