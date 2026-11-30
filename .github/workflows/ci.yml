@@ -23,6 +23,41 @@ jobs:
             -lm -o /tmp/test_pulse_stats
           /tmp/test_pulse_stats
 
+  tooling-and-sla-checks:
+    name: SLA Gate CLI & MCP Server Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify SLA Gate PASS on baseline trace and FAIL on fault trace
+        run: |
+          node scripts/qnx-sla-gate.mjs --file samples/qnx8-baseline.json
+          set +e
+          node scripts/qnx-sla-gate.mjs --file samples/qnx8-fault-stall.json
+          FAULT_EXIT=$?
+          set -e
+          if [ "$FAULT_EXIT" -ne 1 ]; then
+            echo "Expected SLA gate exit code 1 on fault trace, got $FAULT_EXIT"
+            exit 1
+          fi
+
+      - name: Smoke test MCP stdio server
+        run: |
+          OUT=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"qnx_copilot_diagnose","arguments":{"sampleName":"stress"}}}' \
+            | node mcp/qnx-pulse-mcp.mjs)
+          echo "$OUT" | grep -q '"protocolVersion":"2024-11-05"'
+          echo "$OUT" | grep -q 'qnx_run_prio_inversion_lab'
+          echo "$OUT" | grep -q 'prioInversion'
+
   web-checks:
     name: Web Studio Tests, Lint & Build
     runs-on: ubuntu-latest

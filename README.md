@@ -1,62 +1,58 @@
 # QNX Pulse Studio
 
-**Host Telemetry Cockpit, Real-Time Determinism Workbench & `.build` Static Validator for QNX Neutrino RTOS 8.0**
+**Closed-Loop Real-Time Determinism Workbench, Host Telemetry Cockpit, AI/MCP Bridge & `.build` Auto-Migrator for QNX Neutrino RTOS 8.0**
 
 Built for **QNX Global Hackathon 2026** (_Developer Tooling & Host Tools_ + _Best Use of QNX-specific Technologies_ + _Best Codelab / Tutorial_).
 
-QNX Pulse Studio pairs a lightweight native C target agent (`qnx-pulse-agent`) running inside **QNX 8.0** with a modern **Next.js 16** host cockpit. Developers can observe live microkernel IPC round-trip latency, prove real-time scheduler determinism (`SCHED_FIFO` vs `SCHED_OTHER`) under CPU contention, interact with a custom QNX Resource Manager (`/dev/qnxpulse`), inspect live `/proc` process priorities, stream native `slog2` logs, and statically audit QNX `.build` IFS files.
+QNX Pulse Studio pairs a lightweight native C target agent (`qnx-pulse-agent`) running inside **QNX 8.0** with a **Next.js 16** host cockpit, a zero-dependency **CI SLA Gate CLI**, and a **Model Context Protocol (MCP)** stdio server. Developers—and AI coding assistants—can measure exact microkernel IPC latencies, trigger controlled contention & kernel Priority Inversion A/B labs, audit `/proc` CPU% per process, stream `slog2` events, auto-fix legacy QNX 7 `.build` scripts, and replay authentic QNX 8.0 trace captures completely offline.
+
+---
+
+## Why QNX 8.0?
+
+1. **Preemptive Fixed-Priority Microkernel Determinism**: Demonstrates how `SCHED_FIFO` (prio 20) keeps `0 / 602` deadline misses even while unprivileged `SCHED_OTHER` (prio 9) starves (`354 / 602` misses, `3.54 s` stall) under `SCHED_RR` (prio 10) CPU contention.
+2. **True Kernel Priority Inheritance (`PTHREAD_PRIO_INHERIT`)**: Runs a live 3-thread A/B kernel lab pinned to CPU 0 (`ThreadCtl(_NTO_TCTL_RUNMASK, 0x1)`), reducing High-priority blocking from **`150.46 ms` (`PRIO_NONE`)** down to **`9.51 ms` (`PRIO_INHERIT`)** — a measured **`15.81x` speedup**.
+3. **Synchronous Message Passing & Asynchronous Pulses**: Measures `MsgSend`/`MsgReceive`/`MsgReply` (`20 us` P50) alongside native `MsgSendPulse`/`MsgReceivePulse` (`64 us` avg across 7,000+ pulses) using hardware `ClockCycles()`.
+4. **Custom QNX Resource Manager (`/dev/qnxpulse`)**: Reentrant per-open `pulse_dev_ocb_t` context supporting both shell read/write (`cat /dev/qnxpulse`, `echo stress > /dev/qnxpulse`) and structured binary `devctl()` ABI v1 (`qnx-agent/src/pulse_devctl.h`).
+5. **Direct `/proc` & `slog2` Introspection**: Reads nanosecond `utime + stime` CPU accounting via `/proc/<pid>/as` (`DCMD_PROC_INFO`) normalized across active cores and mirrors `slog2_register()` diagnostics in real time.
 
 ---
 
 ## Architecture
 
 ```text
-+-------------------------------------------------------------------+
-| Windows 11 Host (Next.js 16 Cockpit - http://localhost:3000)      |
-|  - Live Telemetry Dashboard (IPC, Jitter, RAM, ResMgr, slog2)     |
-|  - Process Inspector & .build Static Validator                    |
-|  - Server Proxy (/api/qnx -> target HTTP endpoint)                |
-+---------------------------------+---------------------------------+
-                                  | HTTP JSON (port 8080 forwarded)
-                                  v
-+-------------------------------------------------------------------+
-| QNX Neutrino RTOS 8.0 Target (QEMU x86_64 or Hardware Target)     |
-|  qnx-pulse-agent (C / qcc / -lslog2 -lsocket)                     |
-|   |- Native IPC Bench   : ChannelCreate / MsgSend / MsgReceive    |
-|   |- Hardware Timing    : ClockCycles() & SYSPAGE cycles_per_sec  |
-|   |- RT Determinism     : SCHED_FIFO (prio 20) vs SCHED_OTHER (9) |
-|   |- Resource Manager   : /dev/qnxpulse (read / write control)    |
-|   |- System Inspection  : /proc/<pid>/as (DCMD_PROC_INFO)         |
-|   '- Native Logging     : slog2_register ("qnx_pulse_agent")      |
-+-------------------------------------------------------------------+
++-------------------------------------------------------------------------+
+| Host Toolchain (Next.js 16 Cockpit · SLA Gate CLI · MCP AI Server)      |
+|  - Live Cockpit (:3000) & Offline Replay Mode (Vercel-ready, zero VM)   |
+|  - Exact IPC P50/P99/EWMA, Scheduler Misses, PI A/B Lab, /proc CPU%     |
+|  - Determinism SLA Gate + Pulse Copilot + .build Validator & Auto-Fix   |
+|  - Zero-Dependency CLI (scripts/qnx-sla-gate.mjs) & MCP stdio Server    |
++------------------------------------+------------------------------------+
+                                     | HTTP JSON (:8080) + optional X-Pulse-Token
+                                     v
++-------------------------------------------------------------------------+
+| QNX Neutrino RTOS 8.0 Target (QEMU x86_64 or Hardware Target)           |
+|  qnx-pulse-agent (C / qcc / 4-worker bounded HTTP pool)                 |
+|   |- Native IPC & Pulses : MsgSend/MsgReply + MsgSendPulse (ClockCycles)|
+|   |- RT Scheduler Probe  : SCHED_FIFO (20) vs SCHED_OTHER (9) misses    |
+|   |- Kernel PI Lab       : PTHREAD_PRIO_NONE vs INHERIT + RUNMASK CPU 0 |
+|   |- Resource Manager    : /dev/qnxpulse (reentrant OCB + devctl ABI)   |
+|   |- /proc & slog2       : DCMD_PROC_INFO CPU% deltas & slog2f()        |
+|   '- Hardening           : PULSE_API_TOKEN & PULSE_BIND_ADDR support    |
++-------------------------------------------------------------------------+
 ```
-
----
-
-## QNX-Specific Technologies Used
-
-1. **Native QNX Message Passing (`ipc_bench.c`)**:
-   - Benchmarks synchronous kernel-mediated IPC round-trips using `ChannelCreate()`, `ConnectAttach()`, `MsgSend()`, `MsgReceive()`, and `MsgReply()`.
-   - Measures cycle-accurate latency with `ClockCycles()` normalized against `SYSPAGE_ENTRY(qtime)->cycles_per_sec`.
-2. **Real-Time Scheduler Determinism (`ipc_bench.c`)**:
-   - Compares periodic `10 ms` wakeup overshoot between a high-priority real-time probe (`SCHED_FIFO`, priority `20`) and a non-RT probe (`SCHED_OTHER`, priority `9`) under controlled multi-threaded CPU contention (`SCHED_RR` stress workers at priority `9`).
-3. **Custom QNX Resource Manager (`resmgr.c`)**:
-   - Attaches `/dev/qnxpulse` using `iofunc_attr_init()` and `resmgr_attach()`.
-   - Exposes live telemetry reads (`cat /dev/qnxpulse`) and target control writes (`echo stress > /dev/qnxpulse`) directly from the QNX shell.
-4. **Live `/proc` & System Introspection (`proc_and_slog.c`)**:
-   - Queries active processes, thread counts, scheduling policies (`FIFO` / `RR`), and priorities via `/proc/<pid>/as` (`DCMD_PROC_INFO`), alongside target RAM, `uname()`, and uptime.
-5. **Native `slog2` Event Streaming (`proc_and_slog.c`)**:
-   - Registers the `qnx_pulse_agent` buffer via `slog2_register()` and mirrors structured runtime events (startup, stress triggers, IPC faults) to the host cockpit.
 
 ---
 
 ## Key Features
 
-- **Live Telemetry Cockpit**: Real-time KPIs, `ClockCycles()` IPC latency history chart (Min, Avg, P99, Max), scheduler determinism comparison bars, target metadata, and `slog2` event stream.
-- **Interactive Stress & Fault Injection**: Trigger a 10-second CPU contention storm or inject synthetic IPC stalls directly from the UI (or via `/dev/qnxpulse`) and export complete JSON telemetry traces.
-- **Live Process Inspector**: Inspect running QNX 8.0 processes (`procnto`, `slogger2`, `devb-eide`, `io-sock`, `sshd`, `qnx-pulse-agent`, etc.) with live thread counts, policies, and priorities.
-- **`.build` Static Validator**: Built-in analyzer for QNX IFS `.build` scripts that flags legacy QNX 7 patterns (`io-pkt`, deprecated drivers), security gaps, and missing QNX 8.0 best practices (`io-sock`, `slogger2`, proper startup flags).
-- **Bilingual & Responsive UI**: Instant `EN | PL` language toggle, Light/Dark theme support, and responsive mobile/desktop layout with zero inline styles (Tailwind CSS v4).
+- **Live Telemetry & Zero-VM Offline Replay**: Inspect live QEMU/board telemetry every second OR switch to **Offline Replay** (bundling real QNX 8.0 captures in `samples/`) and upload/compare traces side-by-side in an interactive **A/B Diff Table**. Ideal for cloud/Vercel evaluation without booting QEMU.
+- **Exact Distribution & Determinism Metrics**: 225-bucket logarithmic histogram (`pulse_stats.c`) computing lock-free-compatible **P50**, **P99**, and **EWMA ($\alpha=0.2$)** without floating-point stalls in the hot path, paired with 10 ms periodic wakeup lateness & deadline miss counters.
+- **Priority Inversion Lab (`PTHREAD_PRIO_NONE` vs `INHERIT`)**: Interactive kernel experiment inside the dashboard (and via `POST /api/prio-inv` or MCP) proving mutex protocol protection on live QNX hardware/QEMU.
+- **Closed-Loop SLA Gate & Pulse Copilot**: Automated 4-check determinism gate (`PASS`/`FAIL`) paired with actionable diagnostics (`Clear Fault Now`, `Reset Baseline Stats`, `Re-run PI A/B Lab`).
+- **`.build` Static Analyzer + QNX 8.0 Auto-Fixer**: Detects legacy QNX 7 `io-pkt`/`devnp-*` networking, `/system/xbin` paths, `[perms=0777]` hazards, and missing `slogger2`/brace mismatches—and fixes them in one click with a line-by-line **Diff Preview** and `.build` download.
+- **Zero-Dependency CI Gate & MCP Server**: Run `node scripts/qnx-sla-gate.mjs` in CI pipelines (exit `0` on PASS, `1` on FAIL) or connect VS Code / Claude Code / Gemini CLI via `mcp/qnx-pulse-mcp.mjs`.
+- **Bilingual (`EN | PL`) & Responsive UI**: 100% key parity enforced in tests, Light & Dark modes, zero inline styles (Tailwind CSS v4).
 
 ---
 
@@ -64,28 +60,43 @@ QNX Pulse Studio pairs a lightweight native C target agent (`qnx-pulse-agent`) r
 
 ```text
 qnx-pulse-studio/
-├── qnx-agent/                  # Native C target agent for QNX 8.0
-│   ├── Makefile                # qcc cross-compilation build (x86_64 / aarch64le)
+├── qnx-agent/
+│   ├── Makefile                    # qcc cross-compilation build (x86_64 / aarch64le)
 │   └── src/
-│       ├── pulse_agent.h       # Shared telemetry structs & constants
-│       ├── main.c              # Agent bootstrap & lifecycle
-│       ├── ipc_bench.c         # MsgSend/ClockCycles IPC & SCHED_FIFO jitter probe
-│       ├── resmgr.c            # /dev/qnxpulse QNX Resource Manager
-│       ├── proc_and_slog.c     # /proc DCMD_PROC_INFO & slog2 integration
-│       └── http_server.c       # Target HTTP telemetry & control server (:8080)
-├── qnx-vm/                     # mkqnximage VM configuration for QNX 8.0 QEMU
+│       ├── pulse_agent.h           # Telemetry structs & synchronization contracts
+│       ├── pulse_devctl.h          # Binary devctl ABI v1 for /dev/qnxpulse
+│       ├── pulse_stats.c/.h        # 225-bucket log histogram, EWMA & lateness stats
+│       ├── main.c                  # Agent bootstrap & lifecycle
+│       ├── ipc_bench.c             # IPC MsgSend, native Pulses, Sched probe & PI Lab
+│       ├── resmgr.c                # Reentrant /dev/qnxpulse Resource Manager
+│       ├── proc_and_slog.c         # DCMD_PROC_INFO CPU% & slog2 integration
+│       └── http_server.c           # Bounded 4-worker HTTP server (:8080) + auth
+├── qnx-vm/                         # mkqnximage VM configuration for QNX 8.0 QEMU
+├── samples/                        # Authentic QNX 8.0 JSON captures (Baseline, E3, Fault)
 ├── scripts/
-│   ├── build-qnx-agent.ps1     # Windows PowerShell build & VM image rebuild script
-│   └── start-qnx-vm.ps1        # Windows 11 QEMU launcher (kernel + IDE + vtnet0)
-├── web/                        # Next.js 16 Host Cockpit
+│   ├── build-qnx-agent.ps1         # Cross-compile agent & rebuild QNX 8.0 VM image
+│   ├── start-qnx-vm.ps1            # Windows 11 QEMU launcher (kernel + IDE + vtnet0)
+│   ├── qnx-sla-gate.mjs            # Zero-dependency RT SLA Gate CLI (live or --file)
+│   └── demo.ps1                    # Automated Windows 11 end-to-end showcase script
+├── mcp/
+│   ├── qnx-pulse-mcp.mjs           # Zero-dependency JSON-RPC 2.0 MCP stdio server
+│   └── README.md                   # VS Code, Claude Code & Gemini CLI setup guide
+├── tests/c/
+│   └── test_pulse_stats.c          # C unit tests for histogram, EWMA & lateness
+├── docs/
+│   ├── EVIDENCE.md                 # Reproducible QEMU QNX 8.0 benchmark report
+│   └── PORTABILITY.md              # Cross-host path & architecture portability notes
+├── web/                            # Next.js 16 Host Cockpit (Vercel Root Dir = web)
 │   ├── src/
-│   │   ├── app/                # Pages & /api/qnx target proxy route
-│   │   ├── components/         # TopBar, Telemetry views, Process Inspector, Validator
-│   │   ├── i18n/               # en.json & pl.json translation dictionaries
-│   │   └── lib/                # Buildfile analyzer & target helpers
-│   └── tests/studio.test.mjs   # Automated UI, validator & i18n parity tests
-├── CODELAB.md                  # Step-by-step Windows 11 + QNX 8.0 + QEMU tutorial
-├── LICENSE                     # MIT License
+│   │   ├── app/                    # Pages & /api/qnx proxy (supports X-Pulse-Token)
+│   │   ├── components/             # Dashboard, Replay A/B Compare, SLA, Copilot, Diff
+│   │   ├── data/                   # Bundled authentic QNX 8.0 traces for Replay
+│   │   ├── i18n/                   # en.json & pl.json (100% key parity verified)
+│   │   └── lib/                    # SLA evaluator, Copilot, Build Validator & Auto-Fix
+│   └── tests/studio.test.mjs       # 12 automated host tests
+├── .github/workflows/ci.yml        # C unit tests + SLA/MCP checks + Next.js checks
+├── CODELAB.md                      # Step-by-step Windows 11 + QNX 8.0 + QEMU tutorial
+├── LICENSE                         # MIT License
 └── README.md
 ```
 
@@ -103,16 +114,11 @@ qnx-pulse-studio/
 
 ### 1. Build the Native QNX 8.0 Agent & VM Image
 
-From the repository root in PowerShell:
-
 ```powershell
 .\scripts\build-qnx-agent.ps1 -Clean -RebuildVm
 ```
 
-Optional flags:
-
-- `-Arch x86_64` (default) or `-Arch aarch64le`
-- `-SdpPath <path-to-qnxsdp-env.bat>` if QNX SDP 8.0 is installed in a custom directory
+Optional flags: `-Arch x86_64` (default) or `-Arch aarch64le`, `-SdpPath <path-to-qnxsdp-env.bat>`.
 
 ### 2. Boot QNX 8.0 in QEMU (Terminal 1)
 
@@ -120,7 +126,7 @@ Optional flags:
 .\scripts\start-qnx-vm.ps1
 ```
 
-This launches QEMU with QNX 8.0 (`-kernel qnx-vm\output\ifs.bin`, `-cpu max`, IDE storage `devb-eide`, `virtio-net-pci` for `io-sock` `vtnet0`, and `rng-builtin`), automatically starting `qnx-pulse-agent` and forwarding target port `8080` to `http://127.0.0.1:8080` (and SSH `2222`).
+Boots `qnx-vm\output\ifs.bin`, starts `qnx-pulse-agent`, and forwards port `8080` (`http://127.0.0.1:8080`) and SSH `2222`.
 
 ### 3. Start the Host Cockpit (Terminal 2)
 
@@ -130,38 +136,51 @@ npm install
 npm run dev
 ```
 
-Open **`http://localhost:3000`**, keep the target set to **QEMU Local** (`http://127.0.0.1:8080`), and verify the green **Connected** status badge.
+Open **`http://localhost:3000`** for live monitoring, or click **Offline Replay** in the top bar (no QEMU required) to inspect real captured QNX 8.0 traces.
+
+### 4. Run the Automated End-to-End Demo or SLA Gate CLI
+
+```powershell
+.\scripts\demo.ps1
+# or gate a CI build against target / offline trace:
+node scripts\qnx-sla-gate.mjs --file samples\qnx8-baseline.json
+```
 
 ---
 
 ## Verification & Observed Determinism Results
 
-### Automated Host Checks
+All checks run automatically in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml):
 
-```powershell
-cd web
-node --test tests\studio.test.mjs
-npm run lint
-npm run build
-```
+- **C Unit Tests:** `gcc -std=gnu11 -Wall -Wextra -Werror tests/c/test_pulse_stats.c qnx-agent/src/pulse_stats.c -lm`
+- **Web Tests & Build:** `npm test` (12 tests), `npm run lint`, `npx tsc --noEmit`, `npm run build`
+- **SLA CLI & MCP Smoke Tests:** Baseline trace passes (`exit 0`), Fault trace fails (`exit 1`), MCP stdio tools respond cleanly.
 
-### Live Target Determinism Benchmark (QNX 8.0 in QEMU TCG, Windows 11)
+### Measured Highlights on Live QNX 8.0 (QEMU `x86_64`)
 
-Measured via `/api/telemetry` during a 10-second CPU contention run (`8` `SCHED_RR` stress threads at priority `9`):
+| Benchmark                                             | Measured QNX 8.0 Result                                                                             | Reference                              |
+| :---------------------------------------------------- | :-------------------------------------------------------------------------------------------------- | :------------------------------------- |
+| **Baseline `MsgSend`/`MsgReply` Latency**             | **P50 `20 us`**, **P99 `120 us`**, **EWMA `19.8 us`**                                               | `samples/qnx8-baseline.json`           |
+| **Native `MsgSendPulse` / `MsgReceivePulse`**         | **Avg `64.0 us`**, **P99 `176 us`** (7,008 samples)                                                 | [docs/EVIDENCE.md](./docs/EVIDENCE.md) |
+| **E3 Starvation (`SCHED_RR` prio 10, 4s)**            | **`SCHED_FIFO` (20): `0 / 602` misses** vs **`SCHED_OTHER` (9): `354 / 602` misses (`3.54 s` max)** | [docs/EVIDENCE.md](./docs/EVIDENCE.md) |
+| **Priority Inversion Lab (`PRIO_NONE` -> `INHERIT`)** | **`150.46 ms` -> `9.51 ms` (`15.81x` speedup)**                                                     | [docs/EVIDENCE.md](./docs/EVIDENCE.md) |
+| **IPC Fault Stall Detection (`POST /api/fault`)**     | P99 spikes to **`17.75 ms`**, CLI SLA Gate returns `exit 1`                                         | `samples/qnx8-fault-stall.json`        |
 
-| Metric                                           | Idle Target                 | Under 10s CPU Stress            |
-| :----------------------------------------------- | :-------------------------- | :------------------------------ |
-| **Native `MsgSend`/`MsgReply` Avg Latency**      | ~17–45 µs (`ClockCycles()`) | ~17–27 µs (unimpacted)          |
-| **`SCHED_FIFO` (Priority 20) Avg Wakeup Jitter** | ~6.7–7.5 ms (TCG host tick) | **~1.1–8.3 ms** (deterministic) |
-| **`SCHED_OTHER` (Priority 9) Avg Wakeup Jitter** | ~7.4–8.1 ms                 | **~1,333–1,820 ms (1.3–1.8 s)** |
-
-Even under heavy CPU saturation on a software-emulated TCG VM, QNX `SCHED_FIFO` priority `20` consistently preempts lower-priority workloads and maintains **>1,000x lower wakeup jitter** than `SCHED_OTHER`.
+Full dataset, hardware counters, and Non-Commercial SDP caveats are documented in **[docs/EVIDENCE.md](./docs/EVIDENCE.md)**.
 
 ---
 
-## Guided Tutorial
+## Security & Configuration
 
-Want to build and run the entire stack from scratch? Follow **[CODELAB.md](./CODELAB.md)** for a step-by-step walkthrough covering QNX SDP 8.0 cross-compilation, Resource Manager testing (`/dev/qnxpulse`), QEMU networking on Windows 11, and connecting the Next.js telemetry cockpit.
+- `PULSE_API_TOKEN`: Optional shared secret on the QNX target agent (`X-Pulse-Token` header) mirrored by `PULSE_API_TOKEN` in `web/` (`process.env`).
+- `PULSE_BIND_ADDR`: Optional bind IP for the QNX HTTP server (defaults to `0.0.0.0` for QEMU port forwarding).
+
+---
+
+## Guided Tutorial & AI Integration
+
+- **Step-by-step Codelab:** Follow **[CODELAB.md](./CODELAB.md)** for a complete beginner-friendly walkthrough from QNX SDP installation to closing the SLA loop.
+- **MCP AI Assistant Setup:** See **[mcp/README.md](./mcp/README.md)** to connect VS Code Copilot, Claude Code, or Gemini CLI.
 
 ---
 
