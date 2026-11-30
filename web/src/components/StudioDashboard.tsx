@@ -1,30 +1,42 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { WifiOff } from "lucide-react";
+import { History, WifiOff } from "lucide-react";
+import { BUILTIN_REPLAY_PRESETS } from "@/data/replaySamples";
 import { getDictionary } from "@/i18n";
 import {
   DEFAULT_TARGET_URL,
   fetchQnxTelemetry,
+  runPrioInversionLab,
   sendQnxFault,
+  sendQnxReset,
   sendQnxStress,
 } from "@/lib/qnxClient";
+import { DEFAULT_SLA_THRESHOLDS, evaluateSlaGate } from "@/lib/slaAndCopilot";
 import type {
   ConnectionStatus,
+  CopilotActionType,
+  DataSourceMode,
   LocaleCode,
   QnxTelemetry,
+  TelemetrySampleEnvelope,
   ThemeMode,
 } from "@/types/qnx";
 import { BuildValidatorPanel } from "./BuildValidatorPanel";
 import { ControlsAndLogs } from "./ControlsAndLogs";
 import { MetricsOverview } from "./MetricsOverview";
 import { ProcessInspector } from "./ProcessInspector";
+import {
+  ReplayComparePanel,
+  type ReplaySelectionId,
+} from "./ReplayComparePanel";
 import { TopBar, type StudioTab } from "./TopBar";
 
 export function StudioDashboard() {
   const [locale, setLocale] = useState<LocaleCode>("en");
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [activeTab, setActiveTab] = useState<StudioTab>("telemetry");
+  const [dataSource, setDataSource] = useState<DataSourceMode>("live");
   const [targetUrl, setTargetUrl] = useState<string>(DEFAULT_TARGET_URL);
   const [pollingPaused, setPollingPaused] = useState<boolean>(false);
 
@@ -33,6 +45,12 @@ export function StudioDashboard() {
   const [rttMs, setRttMs] = useState<number>(0);
   const [offlineReason, setOfflineReason] = useState<string | null>(null);
   const [actionPending, setActionPending] = useState<boolean>(false);
+  const [prioLabPending, setPrioLabPending] = useState<boolean>(false);
+
+  const [replayPresetId, setReplayPresetId] =
+    useState<ReplaySelectionId>("stress");
+  const [uploadedTrace, setUploadedTrace] =
+    useState<TelemetrySampleEnvelope | null>(null);
 
   const dict = getDictionary(locale);
 
@@ -62,6 +80,10 @@ export function StudioDashboard() {
   }, []);
 
   useEffect(() => {
+    if (dataSource !== "live") {
+      return;
+    }
+
     let active = true;
 
     const run = async () => {
@@ -101,24 +123,29 @@ export function StudioDashboard() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [targetUrl, pollingPaused]);
+  }, [dataSource, targetUrl, pollingPaused]);
 
   const handleRefresh = useCallback(() => {
     setStatus("connecting");
     void pollTarget(targetUrl);
   }, [pollTarget, targetUrl]);
 
-  const handleTriggerStress = useCallback(async () => {
-    setActionPending(true);
-    try {
-      await sendQnxStress(targetUrl, 10);
-      await pollTarget(targetUrl);
-    } finally {
-      setActionPending(false);
-    }
-  }, [pollTarget, targetUrl]);
+  const handleTriggerStress = useCallback(
+    async (prio: number) => {
+      if (dataSource !== "live") return;
+      setActionPending(true);
+      try {
+        await sendQnxStress(targetUrl, 10, prio);
+        await pollTarget(targetUrl);
+      } finally {
+        setActionPending(false);
+      }
+    },
+    [dataSource, pollTarget, targetUrl],
+  );
 
   const handleToggleFault = useCallback(async () => {
+    if (dataSource !== "live") return;
     setActionPending(true);
     try {
       await sendQnxFault(targetUrl, !(telemetry?.fault_injected ?? false));
@@ -126,7 +153,64 @@ export function StudioDashboard() {
     } finally {
       setActionPending(false);
     }
-  }, [pollTarget, targetUrl, telemetry?.fault_injected]);
+  }, [dataSource, pollTarget, targetUrl, telemetry?.fault_injected]);
+
+  const handleResetStats = useCallback(async () => {
+    if (dataSource !== "live") return;
+    setActionPending(true);
+    try {
+      await sendQnxReset(targetUrl);
+      await pollTarget(targetUrl);
+    } finally {
+      setActionPending(false);
+    }
+  }, [dataSource, pollTarget, targetUrl]);
+
+  const handleRunPrioLab = useCallback(async () => {
+    if (dataSource !== "live") return;
+    setPrioLabPending(true);
+    try {
+      await runPrioInversionLab(targetUrl);
+      await pollTarget(targetUrl);
+    } finally {
+      setPrioLabPending(false);
+    }
+  }, [dataSource, pollTarget, targetUrl]);
+
+  const handleCopilotAction = useCallback(
+    async (action: CopilotActionType) => {
+      if (dataSource !== "live") return;
+      if (action === "clearFault") {
+        setActionPending(true);
+        try {
+          await sendQnxFault(targetUrl, false);
+          await pollTarget(targetUrl);
+        } finally {
+          setActionPending(false);
+        }
+        return;
+      }
+      if (action === "resetStats") {
+        await handleResetStats();
+        return;
+      }
+      if (action === "runPrioLab") {
+        await handleRunPrioLab();
+      }
+    },
+    [dataSource, handleResetStats, handleRunPrioLab, pollTarget, targetUrl],
+  );
+
+  const replayTelemetry =
+    replayPresetId === "uploaded" && uploadedTrace
+      ? uploadedTrace.telemetry
+      : (BUILTIN_REPLAY_PRESETS.find((p) => p.id === replayPresetId)?.envelope
+          .telemetry ?? BUILTIN_REPLAY_PRESETS[0].envelope.telemetry);
+
+  const activeTelemetry = dataSource === "replay" ? replayTelemetry : telemetry;
+  const slaPassed = activeTelemetry
+    ? evaluateSlaGate(activeTelemetry, DEFAULT_SLA_THRESHOLDS).passed
+    : null;
 
   return (
     <div className="min-h-screen overflow-x-clip bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
@@ -140,51 +224,96 @@ export function StudioDashboard() {
         }
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        dataSource={dataSource}
+        onDataSourceChange={setDataSource}
         targetUrl={targetUrl}
         onTargetUrlChange={setTargetUrl}
         status={status}
         rttMs={rttMs}
+        slaPassed={slaPassed}
         pollingPaused={pollingPaused}
         onTogglePause={() => setPollingPaused((p) => !p)}
         onRefresh={handleRefresh}
-        procCount={telemetry?.procs.length ?? 0}
+        procCount={activeTelemetry?.procs.length ?? 0}
       />
 
       <main className="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6">
-        {(status === "offline" || status === "error") &&
+        {dataSource === "live" &&
+          (status === "offline" || status === "error") &&
           activeTab !== "validator" && (
-            <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-200">
-              <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">{dict.connection.offlineTitle}</p>
-                <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/80">
-                  {dict.connection.offlineHint}
-                </p>
-                {offlineReason && (
-                  <p className="mt-1 break-all font-mono text-[11px] opacity-80">
-                    {targetUrl} — {offlineReason}
+            <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-200">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">
+                    {dict.connection.offlineTitle}
                   </p>
-                )}
+                  <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/80">
+                    {dict.connection.offlineHint}
+                  </p>
+                  {offlineReason && (
+                    <p className="mt-1 break-all font-mono text-[11px] opacity-80">
+                      {targetUrl} — {offlineReason}
+                    </p>
+                  )}
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setDataSource("replay")}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-white px-3 py-2 text-xs font-semibold text-cyan-800 transition-colors hover:bg-cyan-50 dark:bg-slate-900 dark:text-cyan-300 dark:hover:bg-slate-800"
+              >
+                <History className="h-3.5 w-3.5" />
+                <span>{dict.connection.switchReplayBtn}</span>
+              </button>
             </div>
           )}
 
         {activeTab === "telemetry" && (
           <>
-            <MetricsOverview dict={dict} telemetry={telemetry} />
+            {dataSource === "replay" && (
+              <ReplayComparePanel
+                dict={dict}
+                selectedId={replayPresetId}
+                uploadedTrace={uploadedTrace}
+                onSelectTrace={setReplayPresetId}
+                onUploadTrace={(env) => {
+                  setUploadedTrace(env);
+                  setReplayPresetId("uploaded");
+                }}
+              />
+            )}
+
+            <MetricsOverview
+              dict={dict}
+              telemetry={activeTelemetry}
+              canMutateTarget={dataSource === "live" && status === "connected"}
+              actionBusy={actionPending || prioLabPending}
+              onCopilotAction={handleCopilotAction}
+            />
+
             <ControlsAndLogs
               dict={dict}
-              telemetry={telemetry}
-              targetUrl={targetUrl}
+              telemetry={activeTelemetry}
+              targetUrl={dataSource === "replay" ? "offline-replay" : targetUrl}
+              isReplay={dataSource === "replay"}
               actionPending={actionPending}
+              prioLabPending={prioLabPending}
               onTriggerStress={handleTriggerStress}
               onToggleFault={handleToggleFault}
+              onRunPrioLab={handleRunPrioLab}
+              onResetStats={handleResetStats}
             />
           </>
         )}
 
         {activeTab === "processes" && (
-          <ProcessInspector dict={dict} procs={telemetry?.procs ?? []} />
+          <ProcessInspector
+            dict={dict}
+            procs={activeTelemetry?.procs ?? []}
+            procTotal={activeTelemetry?.proc_total}
+          />
         )}
 
         {activeTab === "validator" && <BuildValidatorPanel dict={dict} />}

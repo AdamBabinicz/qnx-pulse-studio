@@ -63,6 +63,12 @@ function walkFiles(dir, exts) {
 const validator = loadTsModule(
   path.join(webRoot, "src", "lib", "buildValidator.ts"),
 );
+const slaAndCopilot = loadTsModule(
+  path.join(webRoot, "src", "lib", "slaAndCopilot.ts"),
+);
+const replaySamples = loadTsModule(
+  path.join(webRoot, "src", "data", "replaySamples.ts"),
+);
 const en = JSON.parse(
   fs.readFileSync(path.join(webRoot, "src", "i18n", "en.json"), "utf8"),
 );
@@ -93,6 +99,28 @@ test("Legacy QNX 7 broken preset detects io-pkt, xbin, perms=777, and e1000", ()
   assert.ok(ids.includes("QNX_MISSING_SLOGGER2"));
 });
 
+test("autoFixQnxBuild upgrades legacyBroken preset cleanly and is idempotent", () => {
+  const fix1 = validator.autoFixQnxBuild(
+    validator.BUILDFILE_PRESETS.legacyBroken,
+  );
+  assert.equal(fix1.changed, true);
+  assert.ok(fix1.appliedRuleIds.includes("QNX8_LEGACY_IOPKT"));
+  assert.ok(fix1.appliedRuleIds.includes("QNX8_LEGACY_XBIN"));
+  assert.ok(fix1.appliedRuleIds.includes("QNX_PERM_WORLD_WRITABLE"));
+  assert.ok(fix1.diff.some((d) => d.type === "added"));
+  assert.ok(fix1.diff.some((d) => d.type === "removed"));
+
+  const after = validator.validateQnxBuild(fix1.fixedSource);
+  assert.equal(after.valid, true);
+  assert.equal(after.errorCount, 0);
+  assert.equal(after.warningCount, 0);
+  assert.equal(after.score, 100);
+  assert.equal(after.detectedProfile, "qnx8");
+
+  const fix2 = validator.autoFixQnxBuild(fix1.fixedSource);
+  assert.equal(fix2.changed, false);
+});
+
 test("Unclosed brace and empty input are handled safely", () => {
   const emptyRes = validator.validateQnxBuild("   \n  ");
   assert.equal(emptyRes.valid, false);
@@ -112,6 +140,87 @@ test("Template interpolation replaces placeholders cleanly", () => {
     count: 3,
   });
   assert.equal(out, "Missing 3 brace(s)");
+});
+
+test("Built-in QNX 8.0 sample traces load cleanly", () => {
+  assert.equal(replaySamples.BUILTIN_REPLAY_PRESETS.length, 3);
+  for (const preset of replaySamples.BUILTIN_REPLAY_PRESETS) {
+    assert.ok(preset.envelope.telemetry.ipc.samples > 0);
+    assert.ok((preset.envelope.telemetry.scheduler.rt_periods ?? 0) > 0);
+    assert.ok(preset.envelope.telemetry.procs.length > 0);
+  }
+});
+
+test("evaluateSlaGate passes baseline trace and fails fault-stall trace", () => {
+  const baseline = replaySamples.BUILTIN_REPLAY_PRESETS.find(
+    (p) => p.id === "baseline",
+  ).envelope.telemetry;
+  const fault = replaySamples.BUILTIN_REPLAY_PRESETS.find(
+    (p) => p.id === "fault",
+  ).envelope.telemetry;
+
+  const baseEval = slaAndCopilot.evaluateSlaGate(baseline);
+  assert.equal(baseEval.passed, true);
+  assert.equal(baseEval.passCount, baseEval.totalCount);
+
+  const faultEval = slaAndCopilot.evaluateSlaGate(fault);
+  assert.equal(faultEval.passed, false);
+  const p99Check = faultEval.checks.find((c) => c.id === "ipcP99");
+  assert.equal(p99Check.passed, false);
+});
+
+test("diagnoseTelemetry flags E3 starvation, PI Lab, IPC stall, and healthy baseline", () => {
+  const baseline = replaySamples.BUILTIN_REPLAY_PRESETS.find(
+    (p) => p.id === "baseline",
+  ).envelope.telemetry;
+  const stress = replaySamples.BUILTIN_REPLAY_PRESETS.find(
+    (p) => p.id === "stress",
+  ).envelope.telemetry;
+  const fault = replaySamples.BUILTIN_REPLAY_PRESETS.find(
+    (p) => p.id === "fault",
+  ).envelope.telemetry;
+
+  const baseFindings = slaAndCopilot.diagnoseTelemetry(baseline);
+  assert.ok(baseFindings.some((f) => f.id === "healthy"));
+
+  const stressFindings = slaAndCopilot.diagnoseTelemetry(stress);
+  assert.ok(stressFindings.some((f) => f.id === "otherStarvation"));
+  assert.ok(stressFindings.some((f) => f.id === "prioInversion"));
+
+  const faultFindings = slaAndCopilot.diagnoseTelemetry(fault);
+  assert.ok(faultFindings.some((f) => f.id === "ipcStall"));
+
+  for (const finding of [
+    ...baseFindings,
+    ...stressFindings,
+    ...faultFindings,
+  ]) {
+    assert.ok(
+      en.copilot.findings[finding.id],
+      `Missing en copilot finding ${finding.id}`,
+    );
+    assert.ok(
+      pl.copilot.findings[finding.id],
+      `Missing pl copilot finding ${finding.id}`,
+    );
+  }
+});
+
+test("parseUploadedTraceJson validates trace envelopes and rejects invalid JSON", () => {
+  const baselineEnvelope = replaySamples.BUILTIN_REPLAY_PRESETS[0].envelope;
+  const parsed = replaySamples.parseUploadedTraceJson(
+    JSON.stringify(baselineEnvelope),
+    "custom.json",
+  );
+  assert.ok(parsed);
+  assert.equal(parsed.label, "custom.json");
+  assert.equal(
+    parsed.telemetry.ipc.samples,
+    baselineEnvelope.telemetry.ipc.samples,
+  );
+
+  assert.equal(replaySamples.parseUploadedTraceJson("{not-json"), null);
+  assert.equal(replaySamples.parseUploadedTraceJson('{"hello":"world"}'), null);
 });
 
 test("i18n dictionaries en.json and pl.json have 100% key parity", () => {

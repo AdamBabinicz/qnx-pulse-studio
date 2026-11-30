@@ -2,7 +2,14 @@ export type ThemeMode = "light" | "dark";
 
 export type LocaleCode = "en" | "pl";
 
-export type ConnectionStatus = "connecting" | "connected" | "offline" | "error";
+export type ConnectionStatus =
+  | "connecting"
+  | "connected"
+  | "offline"
+  | "error"
+  | "replay";
+
+export type DataSourceMode = "live" | "replay";
 
 export interface QnxProcEntry {
   pid: number;
@@ -10,6 +17,8 @@ export interface QnxProcEntry {
   threads: number;
   priority: number;
   policy: "FIFO" | "RR" | "OTHER" | "SPORADIC" | "UNKNOWN";
+  cpu_pct?: number;
+  cpu_ms?: number;
 }
 
 export interface QnxSlogEntry {
@@ -32,27 +41,52 @@ export interface QnxTelemetry {
     avg_us: number;
     min_us: number;
     max_us: number;
+    p50_us?: number;
     p99_us: number;
+    ewma_us?: number;
     history_us: number[];
+  };
+  pulse?: {
+    samples: number;
+    avg_us: number;
+    p99_us: number;
   };
   scheduler: {
     rt_policy: string;
     rt_priority: number;
     rt_jitter_avg_us: number;
     rt_jitter_max_us: number;
+    rt_last_signed_us?: number;
+    rt_periods?: number;
+    rt_deadline_misses?: number;
+    rt_miss_ratio?: number;
     norm_policy: string;
     norm_priority: number;
     norm_jitter_avg_us: number;
     norm_jitter_max_us: number;
+    norm_last_signed_us?: number;
+    norm_periods?: number;
+    norm_deadline_misses?: number;
+    norm_miss_ratio?: number;
+    deadline_threshold_us?: number;
+  };
+  prio_inversion?: {
+    runs: number;
+    last_inherit: boolean;
+    none_us: number;
+    inherit_us: number;
+    last_us: number;
   };
   resmgr_reads: number;
   stress_active: boolean;
   stress_remaining_sec: number;
+  stress_priority?: number;
   fault_injected: boolean;
   memory: {
     free_kb: number;
     total_kb: number;
   };
+  proc_total?: number;
   procs: QnxProcEntry[];
   slogs: QnxSlogEntry[];
 }
@@ -64,6 +98,66 @@ export interface QnxProxyPayload {
   rttMs: number;
   telemetry?: QnxTelemetry;
   error?: string;
+}
+
+export interface PrioInvApiResponse {
+  ok: boolean;
+  mode?: "both" | "single";
+  inherit?: boolean;
+  blocked_us?: number;
+  none_us?: number;
+  inherit_us?: number;
+  speedup?: number;
+  error?: string;
+}
+
+export interface TelemetrySampleEnvelope {
+  id?: string;
+  label?: string;
+  exportedAt: string;
+  targetUrl: string;
+  telemetry: QnxTelemetry;
+}
+
+export interface SlaThresholds {
+  maxIpcP99Us: number;
+  maxIpcEwmaUs: number;
+  maxRtMissRatio: number;
+  maxRtJitterMaxUs: number;
+}
+
+export interface SlaCheckItem {
+  id: "ipcP99" | "ipcEwma" | "rtMissRatio" | "rtJitterMax";
+  passed: boolean;
+  actual: number;
+  limit: number;
+  unit: string;
+}
+
+export interface SlaEvaluation {
+  passed: boolean;
+  passCount: number;
+  totalCount: number;
+  checks: SlaCheckItem[];
+}
+
+export type CopilotActionType =
+  | "clearFault"
+  | "resetStats"
+  | "runPrioLab"
+  | "none";
+
+export interface CopilotFinding {
+  id:
+    | "ipcStall"
+    | "otherStarvation"
+    | "prioInversion"
+    | "rtOverrun"
+    | "highProcessCpu"
+    | "healthy";
+  severity: "critical" | "warning" | "info" | "ok";
+  metricSummary: string;
+  actionType: CopilotActionType;
 }
 
 export type BuildSeverity = "error" | "warning" | "info";
@@ -98,4 +192,17 @@ export interface BuildValidationResult {
   infoCount: number;
   detectedProfile: "qnx8" | "legacy-qnx7" | "minimal" | "unknown";
   diagnostics: BuildDiagnostic[];
+}
+
+export interface BuildDiffLine {
+  type: "context" | "removed" | "added";
+  lineNum: number | null;
+  text: string;
+}
+
+export interface BuildAutoFixResult {
+  fixedSource: string;
+  changed: boolean;
+  appliedRuleIds: BuildRuleId[];
+  diff: BuildDiffLine[];
 }

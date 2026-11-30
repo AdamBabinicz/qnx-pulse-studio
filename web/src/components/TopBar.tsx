@@ -5,16 +5,25 @@ import {
   Cpu,
   FileCode2,
   Globe,
+  History,
   Moon,
   Pause,
   Play,
+  Radio,
   RefreshCw,
   Server,
+  ShieldAlert,
+  ShieldCheck,
   Sun,
 } from "lucide-react";
 import { SUPPORTED_LOCALES, type Dictionary } from "@/i18n";
 import { DEFAULT_TARGET_URL, LAN_PRESET_URL } from "@/lib/qnxClient";
-import type { ConnectionStatus, LocaleCode, ThemeMode } from "@/types/qnx";
+import type {
+  ConnectionStatus,
+  DataSourceMode,
+  LocaleCode,
+  ThemeMode,
+} from "@/types/qnx";
 
 export type StudioTab = "telemetry" | "processes" | "validator";
 
@@ -26,10 +35,13 @@ interface TopBarProps {
   onToggleTheme: () => void;
   activeTab: StudioTab;
   onTabChange: (tab: StudioTab) => void;
+  dataSource: DataSourceMode;
+  onDataSourceChange: (mode: DataSourceMode) => void;
   targetUrl: string;
   onTargetUrlChange: (url: string) => void;
   status: ConnectionStatus;
   rttMs: number;
+  slaPassed: boolean | null;
   pollingPaused: boolean;
   onTogglePause: () => void;
   onRefresh: () => void;
@@ -44,10 +56,13 @@ export function TopBar({
   onToggleTheme,
   activeTab,
   onTabChange,
+  dataSource,
+  onDataSourceChange,
   targetUrl,
   onTargetUrlChange,
   status,
   rttMs,
+  slaPassed,
   pollingPaused,
   onTogglePause,
   onRefresh,
@@ -77,9 +92,16 @@ export function TopBar({
       text: "text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/30",
       label: dict.connection.error,
     },
+    replay: {
+      dot: "bg-cyan-500",
+      text: "text-cyan-700 dark:text-cyan-300 bg-cyan-500/10 border-cyan-500/30",
+      label: dict.connection.replay,
+    },
   };
 
-  const currentStatus = statusStyles[status];
+  const effectiveStatus: ConnectionStatus =
+    dataSource === "replay" ? "replay" : status;
+  const currentStatus = statusStyles[effectiveStatus];
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
@@ -105,8 +127,37 @@ export function TopBar({
             </div>
           </div>
 
-          {/* Right controls: Status + Language + Theme */}
+          {/* Right controls: Mode Toggle + Status + SLA + Language + Theme */}
           <div className="flex flex-wrap items-center gap-2">
+            {/* Live Target vs Offline Replay toggle */}
+            <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => onDataSourceChange("live")}
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold transition-colors ${
+                  dataSource === "live"
+                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-cyan-300"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                }`}
+              >
+                <Radio className="h-3.5 w-3.5" />
+                <span>{dict.connection.modeLive}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onDataSourceChange("replay")}
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold transition-colors ${
+                  dataSource === "replay"
+                    ? "bg-white text-cyan-700 shadow-xs dark:bg-slate-800 dark:text-cyan-300"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                }`}
+              >
+                <History className="h-3.5 w-3.5" />
+                <span>{dict.connection.modeReplay}</span>
+              </button>
+            </div>
+
+            {/* Connection / Replay badge */}
             <div
               className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 font-mono text-xs font-medium ${currentStatus.text}`}
             >
@@ -115,6 +166,26 @@ export function TopBar({
               />
               <span>{currentStatus.label}</span>
             </div>
+
+            {/* SLA Gate quick status */}
+            {slaPassed !== null && (
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] font-bold ${
+                  slaPassed
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                    : "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                }`}
+              >
+                {slaPassed ? (
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                ) : (
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {slaPassed ? dict.sla.passBadge : dict.sla.failBadge}
+                </span>
+              </div>
+            )}
 
             {/* Scalable multi-language selector */}
             <div
@@ -214,65 +285,67 @@ export function TopBar({
             </button>
           </nav>
 
-          {/* Target IP / URL Bar */}
-          <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
-            <div className="flex basis-full items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900 sm:basis-auto sm:py-1">
-              <Server className="mr-1.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <span className="mr-2 hidden text-[11px] font-medium text-slate-500 dark:text-slate-400 md:inline">
-                {dict.connection.targetLabel}:
-              </span>
-              <input
-                type="text"
-                value={targetUrl}
-                onChange={(e) => onTargetUrlChange(e.target.value)}
-                placeholder={DEFAULT_TARGET_URL}
-                aria-label={dict.connection.targetLabel}
-                className="min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100 sm:w-48 sm:flex-initial"
-              />
+          {/* Target IP / URL Bar (only active in Live mode) */}
+          {dataSource === "live" && (
+            <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+              <div className="flex basis-full items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900 sm:basis-auto sm:py-1">
+                <Server className="mr-1.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                <span className="mr-2 hidden text-[11px] font-medium text-slate-500 dark:text-slate-400 md:inline">
+                  {dict.connection.targetLabel}:
+                </span>
+                <input
+                  type="text"
+                  value={targetUrl}
+                  onChange={(e) => onTargetUrlChange(e.target.value)}
+                  placeholder={DEFAULT_TARGET_URL}
+                  aria-label={dict.connection.targetLabel}
+                  className="min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100 sm:w-48 sm:flex-initial"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onTargetUrlChange(DEFAULT_TARGET_URL)}
+                className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {dict.connection.presetLocal}
+              </button>
+              <button
+                type="button"
+                onClick={() => onTargetUrlChange(LAN_PRESET_URL)}
+                className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {dict.connection.presetLan}
+              </button>
+
+              <button
+                type="button"
+                onClick={onRefresh}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>{dict.connection.connect}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onTogglePause}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                {pollingPaused ? (
+                  <>
+                    <Play className="h-3.5 w-3.5 text-emerald-500" />
+                    <span>{dict.connection.resume}</span>
+                  </>
+                ) : (
+                  <>
+                    <Pause className="h-3.5 w-3.5 text-amber-500" />
+                    <span>{dict.connection.pause}</span>
+                  </>
+                )}
+              </button>
             </div>
-
-            <button
-              type="button"
-              onClick={() => onTargetUrlChange(DEFAULT_TARGET_URL)}
-              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              {dict.connection.presetLocal}
-            </button>
-            <button
-              type="button"
-              onClick={() => onTargetUrlChange(LAN_PRESET_URL)}
-              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              {dict.connection.presetLan}
-            </button>
-
-            <button
-              type="button"
-              onClick={onRefresh}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>{dict.connection.connect}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onTogglePause}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              {pollingPaused ? (
-                <>
-                  <Play className="h-3.5 w-3.5 text-emerald-500" />
-                  <span>{dict.connection.resume}</span>
-                </>
-              ) : (
-                <>
-                  <Pause className="h-3.5 w-3.5 text-amber-500" />
-                  <span>{dict.connection.pause}</span>
-                </>
-              )}
-            </button>
-          </div>
+          )}
         </div>
       </div>
     </header>

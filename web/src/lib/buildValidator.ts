@@ -1,4 +1,10 @@
-import type { BuildDiagnostic, BuildValidationResult } from "../types/qnx";
+import type {
+  BuildAutoFixResult,
+  BuildDiagnostic,
+  BuildDiffLine,
+  BuildRuleId,
+  BuildValidationResult,
+} from "../types/qnx";
 
 export const BUILDFILE_PRESETS = {
   validQnx8: `# QNX 8.0.0 x86_64 QEMU Target Buildfile
@@ -269,5 +275,190 @@ export function validateQnxBuild(content: string): BuildValidationResult {
     infoCount,
     detectedProfile,
     diagnostics,
+  };
+}
+
+export function computeLineDiff(
+  beforeSource: string,
+  afterSource: string,
+): BuildDiffLine[] {
+  const a = beforeSource.replace(/\r\n/g, "\n").split("\n");
+  const b = afterSource.replace(/\r\n/g, "\n").split("\n");
+  const m = a.length;
+  const n = b.length;
+
+  const dp: number[][] = Array.from({ length: m + 1 }, () =>
+    new Array<number>(n + 1).fill(0),
+  );
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      if (a[i] === b[j]) {
+        dp[i][j] = dp[i + 1][j + 1] + 1;
+      } else {
+        dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+  }
+
+  const diff: BuildDiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      diff.push({ type: "context", lineNum: j + 1, text: b[j] });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      diff.push({ type: "removed", lineNum: i + 1, text: a[i] });
+      i++;
+    } else {
+      diff.push({ type: "added", lineNum: j + 1, text: b[j] });
+      j++;
+    }
+  }
+  while (i < m) {
+    diff.push({ type: "removed", lineNum: i + 1, text: a[i] });
+    i++;
+  }
+  while (j < n) {
+    diff.push({ type: "added", lineNum: j + 1, text: b[j] });
+    j++;
+  }
+
+  return diff;
+}
+
+export function autoFixQnxBuild(content: string): BuildAutoFixResult {
+  const normalized = content.replace(/\r\n/g, "\n");
+  if (!normalized.trim()) {
+    return {
+      fixedSource: content,
+      changed: false,
+      appliedRuleIds: [],
+      diff: [],
+    };
+  }
+
+  const applied = new Set<BuildRuleId>();
+  const rawLines = normalized.split("\n");
+  const outLines: string[] = [];
+
+  for (const raw of rawLines) {
+    let line = raw;
+
+    // 1. Replace legacy /system/xbin and xbin/ with QNX 8.0.2+ bin paths
+    if (/\/system\/xbin\b|\bxbin\//i.test(line)) {
+      line = line
+        .replace(/\/system\/xbin\b/gi, "/system/bin")
+        .replace(/\bxbin\//gi, "bin/");
+      applied.add("QNX8_LEGACY_XBIN");
+    }
+
+    // 2. Replace world-writable permissions [perms=0777] / [perms=0666] / chmod 777
+    if (
+      /\[[^\]]*perms\s*=\s*0?(?:777|666)\b[^\]]*\]|\bchmod\s+0?777\b/i.test(
+        line,
+      )
+    ) {
+      line = line
+        .replace(/(perms\s*=\s*)0?777\b/gi, "$10755")
+        .replace(/(perms\s*=\s*)0?666\b/gi, "$10644")
+        .replace(/\bchmod\s+0?777\b/gi, "chmod 0755");
+      applied.add("QNX_PERM_WORLD_WRITABLE");
+    }
+
+    // 3. Migrate legacy io-pkt* commands & devnp-* drivers to QNX 8.0 io-sock + vtnet_pci
+    if (/\bio-pkt(?:-v[46](?:-hc)?)?\b/i.test(line)) {
+      const indent = line.match(/^(\s*)/)?.[1] ?? "";
+      line = `${indent}io-sock -d vtnet_pci`;
+      applied.add("QNX8_LEGACY_IOPKT");
+      applied.add("QNX_QEMU_E1000_HINT");
+      outLines.push(line);
+      if (!normalized.includes("waitfor /dev/socket")) {
+        outLines.push(`${indent}waitfor /dev/socket 5`);
+      }
+      continue;
+    }
+
+    if (/\bdevnp-[\w.-]+\.so\b/i.test(line)) {
+      const indent = line.match(/^(\s*)/)?.[1] ?? "";
+      if (/e1000/i.test(line)) {
+        applied.add("QNX_QEMU_E1000_HINT");
+      }
+      line = `${indent}lib/dll/devs-vtnet_pci.so=lib/dll/devs-vtnet_pci.so`;
+      applied.add("QNX8_LEGACY_IOPKT");
+    } else if (/\bdevs-e1000\.so\b|\b-d\s+e1000\b/i.test(line)) {
+      line = line
+        .replace(/\bdevs-e1000\.so\b/gi, "devs-vtnet_pci.so")
+        .replace(/-d\s+e1000\b/gi, "-d vtnet_pci");
+      applied.add("QNX_QEMU_E1000_HINT");
+    }
+
+    outLines.push(line);
+  }
+
+  // 4. Check script + slogger2 & required shared libraries
+  let interim = outLines.join("\n");
+  const hasProcnto = /\bprocnto/i.test(interim);
+  const hasScript = /\[\s*\+?script\s*\]|\.script\s*=/i.test(interim);
+  const hasSlogger2 = /\bslogger2\b/i.test(interim);
+
+  if (hasProcnto && hasScript && !hasSlogger2) {
+    const injected: string[] = [];
+    let inserted = false;
+    for (const line of outLines) {
+      injected.push(line);
+      if (!inserted && /\[\s*\+?script\s*\]/i.test(line)) {
+        injected.push("    slogger2 -U 21:21");
+        inserted = true;
+      }
+    }
+    if (inserted) {
+      outLines.splice(0, outLines.length, ...injected);
+      applied.add("QNX_MISSING_SLOGGER2");
+      interim = outLines.join("\n");
+    }
+  }
+
+  if (/\bslogger2\b/i.test(interim) && !/\blibslog2\.so\b/i.test(interim)) {
+    outLines.push("libslog2.so");
+    applied.add("QNX_MISSING_SLOGGER2");
+  }
+  if (/\bio-sock\b/i.test(interim) && !/\blibsocket\.so\b/i.test(interim)) {
+    outLines.push("libsocket.so");
+    applied.add("QNX8_LEGACY_IOPKT");
+  }
+
+  // 5. Balance braces cleanly
+  let balance = 0;
+  for (let idx = 0; idx < outLines.length; idx++) {
+    const clean = outLines[idx].replace(/#.*$/, "");
+    for (const ch of clean) {
+      if (ch === "{") balance++;
+      if (ch === "}") {
+        balance--;
+        if (balance < 0) {
+          if (clean.trim() === "}") {
+            outLines.splice(idx, 1);
+            idx--;
+            applied.add("QNX_UNMATCHED_CLOSE_BRACE");
+          }
+          balance = 0;
+        }
+      }
+    }
+  }
+  while (balance > 0) {
+    outLines.push("}");
+    balance--;
+    applied.add("QNX_UNCLOSED_OPEN_BRACE");
+  }
+
+  const fixedSource = outLines.join("\n");
+  return {
+    fixedSource,
+    changed: fixedSource !== normalized,
+    appliedRuleIds: Array.from(applied),
+    diff: computeLineDiff(normalized, fixedSource),
   };
 }

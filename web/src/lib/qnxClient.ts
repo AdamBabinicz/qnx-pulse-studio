@@ -1,4 +1,8 @@
-import type { QnxProxyPayload, QnxTelemetry } from "../types/qnx";
+import type {
+  PrioInvApiResponse,
+  QnxProxyPayload,
+  QnxTelemetry,
+} from "../types/qnx";
 
 export const DEFAULT_TARGET_URL = "http://127.0.0.1:8080";
 export const LAN_PRESET_URL = "http://192.168.1.50:8080";
@@ -16,11 +20,12 @@ export async function fetchQnxTelemetry(
 export async function sendQnxStress(
   targetUrl: string,
   sec = 10,
+  prio = 9,
 ): Promise<boolean> {
   const res = await fetch("/api/qnx", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ target: targetUrl, action: "stress", sec }),
+    body: JSON.stringify({ target: targetUrl, action: "stress", sec, prio }),
   });
   return res.ok;
 }
@@ -37,6 +42,31 @@ export async function sendQnxFault(
   return res.ok;
 }
 
+export async function sendQnxReset(targetUrl: string): Promise<boolean> {
+  const res = await fetch("/api/qnx", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target: targetUrl, action: "reset" }),
+  });
+  return res.ok;
+}
+
+export async function runPrioInversionLab(
+  targetUrl: string,
+  inherit?: boolean,
+): Promise<PrioInvApiResponse> {
+  const body =
+    typeof inherit === "boolean"
+      ? { target: targetUrl, action: "prio-inv", mode: "single", inherit }
+      : { target: targetUrl, action: "prio-inv", mode: "both" };
+  const res = await fetch("/api/qnx", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return (await res.json()) as PrioInvApiResponse;
+}
+
 export function formatUptime(sec: number): string {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
@@ -45,6 +75,19 @@ export function formatUptime(sec: number): string {
     return `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
   }
   return `${m}m ${String(s).padStart(2, "0")}s`;
+}
+
+export function formatUs(us: number): string {
+  if (!Number.isFinite(us)) {
+    return "—";
+  }
+  if (Math.abs(us) >= 1_000_000) {
+    return `${(us / 1_000_000).toFixed(2)} s`;
+  }
+  if (Math.abs(us) >= 1_000) {
+    return `${(us / 1_000).toFixed(2)} ms`;
+  }
+  return `${us.toFixed(1)} µs`;
 }
 
 export function formatKbToMb(kb: number): string {

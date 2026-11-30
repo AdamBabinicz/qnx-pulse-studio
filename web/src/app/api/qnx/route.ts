@@ -76,9 +76,12 @@ export async function GET(req: NextRequest) {
 
 interface ControlBody {
   target?: string;
-  action?: "stress" | "fault";
+  action?: "stress" | "fault" | "reset" | "prio-inv";
   sec?: number;
+  prio?: number;
   enabled?: boolean;
+  inherit?: boolean;
+  mode?: "both" | "single";
 }
 
 export async function POST(req: NextRequest) {
@@ -100,28 +103,44 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (body.action !== "stress" && body.action !== "fault") {
+  let upstreamPath = "/api/stress";
+  if (body.action === "stress") {
+    const sec = Math.max(1, Math.min(30, Math.round(Number(body.sec ?? 10))));
+    const prio = Math.max(1, Math.min(15, Math.round(Number(body.prio ?? 9))));
+    upstreamPath = `/api/stress?sec=${sec}&prio=${prio}`;
+  } else if (body.action === "fault") {
+    if (typeof body.enabled === "boolean") {
+      upstreamPath = `/api/fault?enabled=${body.enabled ? "1" : "0"}`;
+    } else {
+      upstreamPath = "/api/fault";
+    }
+  } else if (body.action === "reset") {
+    upstreamPath = "/api/reset";
+  } else if (body.action === "prio-inv") {
+    if (body.mode === "single" && typeof body.inherit === "boolean") {
+      upstreamPath = `/api/prio-inv?inherit=${body.inherit ? "1" : "0"}`;
+    } else {
+      upstreamPath = "/api/prio-inv";
+    }
+  } else {
     return NextResponse.json(
       { ok: false, error: "Unsupported action" },
       { status: 400 },
     );
   }
 
-  let upstreamPath = "/api/stress";
-  if (body.action === "stress") {
-    const sec = Math.max(1, Math.min(30, Math.round(Number(body.sec ?? 10))));
-    upstreamPath = `/api/stress?sec=${sec}`;
-  } else if (typeof body.enabled === "boolean") {
-    upstreamPath = `/api/fault?enabled=${body.enabled ? "1" : "0"}`;
-  } else {
-    upstreamPath = "/api/fault";
+  const headers: Record<string, string> = {};
+  const token = process.env.QNX_API_TOKEN || process.env.PULSE_API_TOKEN;
+  if (token) {
+    headers["X-Pulse-Token"] = token;
   }
 
   try {
     const res = await fetch(`${targetUrl}${upstreamPath}`, {
       method: "POST",
+      headers,
       cache: "no-store",
-      signal: AbortSignal.timeout(2000),
+      signal: AbortSignal.timeout(3000),
     });
     const data = (await res.json()) as Record<string, unknown>;
     return NextResponse.json(
