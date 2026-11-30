@@ -11,6 +11,8 @@ web/npm-debug.log*
 # QNX compiled binaries & generated QEMU disk images
 qnx-agent/qnx-pulse-agent
 qnx-agent/qnx-pulse-agent-*
+qnx-agent/qnxpulse-ctl
+qnx-agent/qnxpulse-ctl-*
 qnx-vm/output/
 qnx-vm/local/misc_files/
 qnx-vm/local/ssh-ident
@@ -19,6 +21,7 @@ qnx-vm/local/ssh-ident
 .DS_Store
 Thumbs.db
 *.log
+
 # Local IDE & test binaries
 .vscode/
 tests/c/test_pulse_stats
