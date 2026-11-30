@@ -14,11 +14,16 @@ extern "C" {
 #define PULSE_HTTP_PORT       8080
 #define PULSE_DEV_PATH        "/dev/qnxpulse"
 
-#define PULSE_MAX_PROCS       32
+#define PULSE_MAX_PROCS       64
 #define PULSE_PROC_NAME_LEN   48
 #define PULSE_MAX_SLOGS       24
 #define PULSE_SLOG_MSG_LEN    160
 #define PULSE_IPC_HIST_SIZE   32
+
+#define PULSE_RT_PRIO         20
+#define PULSE_NORM_PRIO       9
+#define PULSE_STRESS_PRIO_DEF 9
+#define PULSE_STRESS_PRIO_MAX 15
 
 typedef struct {
     int32_t  pid;
@@ -44,26 +49,41 @@ typedef struct {
     double   ipc_latency_avg_us;
     double   ipc_latency_min_us;
     double   ipc_latency_max_us;
+    double   ipc_latency_p50_us;
     double   ipc_latency_p99_us;
+    double   ipc_latency_ewma_us;
     double   ipc_history_us[PULSE_IPC_HIST_SIZE];
     uint32_t ipc_history_count;
 
-    /* Real-time determinism: SCHED_FIFO vs SCHED_OTHER wakeup jitter (us) */
+    /* Real-time determinism: SCHED_FIFO vs SCHED_OTHER wakeup lateness (us) */
     double   rt_jitter_avg_us;
     double   rt_jitter_max_us;
+    double   rt_last_signed_us;
+    uint64_t rt_periods;
+    uint64_t rt_deadline_misses;
+    double   rt_miss_ratio;
+
     double   norm_jitter_avg_us;
     double   norm_jitter_max_us;
+    double   norm_last_signed_us;
+    uint64_t norm_periods;
+    uint64_t norm_deadline_misses;
+    double   norm_miss_ratio;
+
+    uint32_t deadline_threshold_us;
 
     /* Resource Manager (/dev/qnxpulse) & system controls */
     uint32_t resmgr_reads;
     uint32_t stress_active;
     uint32_t stress_remaining_sec;
+    uint32_t stress_priority;
     uint32_t fault_injected;
 
     /* /proc memory & process inspection */
     uint64_t mem_free_kb;
     uint64_t mem_total_kb;
     uint32_t proc_count;
+    uint32_t proc_total;
     pulse_proc_entry_t procs[PULSE_MAX_PROCS];
 
     /* slog2 event mirror */
@@ -80,6 +100,8 @@ typedef struct {
     pthread_mutex_t   lock;
     volatile bool     running;
     volatile uint32_t stress_end_sec;
+    volatile uint32_t stress_prio;
+    volatile uint32_t reset_seq;
     volatile bool     fault_injected;
     uint64_t          start_time_ms;
     pulse_telemetry_t telemetry;
@@ -94,10 +116,12 @@ int      pulse_slog_init(void);
 void     pulse_log(uint8_t severity, const char *fmt, ...);
 void     pulse_refresh_proc_info(void);
 
-/* Native QNX IPC & scheduler jitter benchmark (ipc_bench.c) */
+/* Native QNX IPC & scheduler determinism benchmark (ipc_bench.c) */
 int      pulse_ipc_start(void);
 void     pulse_trigger_stress(uint32_t duration_sec);
+void     pulse_trigger_stress_ex(uint32_t duration_sec, uint32_t stress_prio);
 void     pulse_set_fault(bool enabled);
+void     pulse_reset_stats(void);
 
 /* QNX Resource Manager /dev/qnxpulse (resmgr.c) */
 int      pulse_resmgr_start(void);

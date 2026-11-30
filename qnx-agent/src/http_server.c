@@ -172,7 +172,9 @@ static void build_telemetry_json(str_builder_t *sb) {
             "\"avg_us\":%.3f,"
             "\"min_us\":%.3f,"
             "\"max_us\":%.3f,"
+            "\"p50_us\":%.3f,"
             "\"p99_us\":%.3f,"
+            "\"ewma_us\":%.3f,"
             "\"history_us\":[",
         PULSE_AGENT_VERSION,
         PULSE_DEV_PATH,
@@ -184,7 +186,9 @@ static void build_telemetry_json(str_builder_t *sb) {
         snap.ipc_latency_avg_us,
         snap.ipc_latency_min_us,
         snap.ipc_latency_max_us,
-        snap.ipc_latency_p99_us
+        snap.ipc_latency_p50_us,
+        snap.ipc_latency_p99_us,
+        snap.ipc_latency_ewma_us
     );
 
     for (uint32_t i = 0; i < snap.ipc_history_count && i < PULSE_IPC_HIST_SIZE; i++) {
@@ -195,33 +199,57 @@ static void build_telemetry_json(str_builder_t *sb) {
         "]},"
         "\"scheduler\":{"
             "\"rt_policy\":\"SCHED_FIFO\","
-            "\"rt_priority\":20,"
+            "\"rt_priority\":%d,"
             "\"rt_jitter_avg_us\":%.3f,"
             "\"rt_jitter_max_us\":%.3f,"
+            "\"rt_last_signed_us\":%.3f,"
+            "\"rt_periods\":%llu,"
+            "\"rt_deadline_misses\":%llu,"
+            "\"rt_miss_ratio\":%.6f,"
             "\"norm_policy\":\"SCHED_OTHER\","
-            "\"norm_priority\":9,"
+            "\"norm_priority\":%d,"
             "\"norm_jitter_avg_us\":%.3f,"
-            "\"norm_jitter_max_us\":%.3f"
+            "\"norm_jitter_max_us\":%.3f,"
+            "\"norm_last_signed_us\":%.3f,"
+            "\"norm_periods\":%llu,"
+            "\"norm_deadline_misses\":%llu,"
+            "\"norm_miss_ratio\":%.6f,"
+            "\"deadline_threshold_us\":%u"
         "},"
         "\"resmgr_reads\":%u,"
         "\"stress_active\":%s,"
         "\"stress_remaining_sec\":%u,"
+        "\"stress_priority\":%u,"
         "\"fault_injected\":%s,"
         "\"memory\":{"
             "\"free_kb\":%llu,"
             "\"total_kb\":%llu"
         "},"
+        "\"proc_total\":%u,"
         "\"procs\":[",
+        (int)PULSE_RT_PRIO,
         snap.rt_jitter_avg_us,
         snap.rt_jitter_max_us,
+        snap.rt_last_signed_us,
+        (unsigned long long)snap.rt_periods,
+        (unsigned long long)snap.rt_deadline_misses,
+        snap.rt_miss_ratio,
+        (int)PULSE_NORM_PRIO,
         snap.norm_jitter_avg_us,
         snap.norm_jitter_max_us,
-        snap.resmgr_reads,
+        snap.norm_last_signed_us,
+        (unsigned long long)snap.norm_periods,
+        (unsigned long long)snap.norm_deadline_misses,
+        snap.norm_miss_ratio,
+        (unsigned)snap.deadline_threshold_us,
+        (unsigned)snap.resmgr_reads,
         snap.stress_active ? "true" : "false",
-        snap.stress_remaining_sec,
+        (unsigned)snap.stress_remaining_sec,
+        (unsigned)snap.stress_priority,
         snap.fault_injected ? "true" : "false",
         (unsigned long long)snap.mem_free_kb,
-        (unsigned long long)snap.mem_total_kb
+        (unsigned long long)snap.mem_total_kb,
+        (unsigned)snap.proc_total
     );
 
     for (uint32_t i = 0; i < snap.proc_count && i < PULSE_MAX_PROCS; i++) {
@@ -370,6 +398,66 @@ static int read_http_request(int client_fd, char *req, size_t cap, size_t *out_h
     return 0;
 }
 
+static bool extract_uint_query(const char *query, const char *key, uint32_t *out) {
+    if (query == NULL || key == NULL) {
+        return false;
+    }
+    size_t key_len = strlen(key);
+    const char *cur = query;
+    while (*cur != '\0') {
+        if (strncmp(cur, key, key_len) == 0 && cur[key_len] == '=') {
+            const char *val = cur + key_len + 1U;
+            if (isdigit((unsigned char)*val)) {
+                char *endp = NULL;
+                unsigned long v = strtoul(val, &endp, 10);
+                if (endp != val && v <= 0xFFFFFFFFUL) {
+                    *out = (uint32_t)v;
+                    return true;
+                }
+            }
+        }
+        const char *amp = strchr(cur, '&');
+        if (amp == NULL) {
+            break;
+        }
+        cur = amp + 1;
+    }
+    return false;
+}
+
+static bool extract_uint_json(const char *body, const char *key, uint32_t *out) {
+    if (body == NULL || key == NULL || body[0] == '\0') {
+        return false;
+    }
+    char pattern[48];
+    snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+    const char *p = strstr(body, pattern);
+    if (p == NULL) {
+        return false;
+    }
+    p += strlen(pattern);
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+        p++;
+    }
+    if (*p != ':') {
+        return false;
+    }
+    p++;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+        p++;
+    }
+    if (!isdigit((unsigned char)*p)) {
+        return false;
+    }
+    char *endp = NULL;
+    unsigned long v = strtoul(p, &endp, 10);
+    if (endp != p && v <= 0xFFFFFFFFUL) {
+        *out = (uint32_t)v;
+        return true;
+    }
+    return false;
+}
+
 static bool is_authorized_mutation(const char *headers, size_t headers_len, const char *query) {
     if (g_api_token == NULL || g_api_token[0] == '\0') {
         return true;
@@ -478,29 +566,28 @@ static void handle_client(int client_fd, char *json_buf) {
             send_http_response(client_fd, 401, "Unauthorized", "application/json", unauth, strlen(unauth));
             return;
         }
-        uint32_t sec = 10;
-        if (query != NULL) {
-            const char *p = strstr(query, "sec=");
-            if (p != NULL) {
-                int v = atoi(p + 4);
-                if (v > 0) sec = (uint32_t)v;
-            }
-        } else if (body_ptr[0] != '\0') {
-            const char *p = strstr(body_ptr, "sec");
-            if (p == NULL) p = strstr(body_ptr, "duration");
-            if (p != NULL) {
-                while (*p && !isdigit((unsigned char)*p)) p++;
-                if (isdigit((unsigned char)*p)) {
-                    int v = atoi(p);
-                    if (v > 0) sec = (uint32_t)v;
-                }
-            }
-        }
-        pulse_trigger_stress(sec);
+        uint32_t sec = 10U;
+        uint32_t prio = PULSE_STRESS_PRIO_DEF;
+
+        (void)extract_uint_json(body_ptr, "duration", &sec);
+        (void)extract_uint_json(body_ptr, "sec", &sec);
+        (void)extract_uint_json(body_ptr, "priority", &prio);
+        (void)extract_uint_json(body_ptr, "prio", &prio);
+
+        (void)extract_uint_query(query, "sec", &sec);
+        (void)extract_uint_query(query, "prio", &prio);
+
+        pulse_trigger_stress_ex(sec, prio);
+
+        pthread_mutex_lock(&g_pulse.lock);
+        uint32_t applied_sec  = g_pulse.telemetry.stress_remaining_sec;
+        uint32_t applied_prio = g_pulse.telemetry.stress_priority;
+        pthread_mutex_unlock(&g_pulse.lock);
+
         int len = snprintf(
             json_buf, HTTP_JSON_CAP,
-            "{\"ok\":true,\"stress_active\":true,\"duration_sec\":%u}",
-            (sec > 30U) ? 30U : sec
+            "{\"ok\":true,\"stress_active\":true,\"duration_sec\":%u,\"stress_priority\":%u}",
+            (unsigned)applied_sec, (unsigned)applied_prio
         );
         send_http_response(client_fd, 200, "OK", "application/json", json_buf, (size_t)len);
         return;
@@ -532,6 +619,26 @@ static void handle_client(int client_fd, char *json_buf) {
             json_buf, HTTP_JSON_CAP,
             "{\"ok\":true,\"fault_injected\":%s}",
             target_state ? "true" : "false"
+        );
+        send_http_response(client_fd, 200, "OK", "application/json", json_buf, (size_t)len);
+        return;
+    }
+
+    if (strcmp(method, "POST") == 0 && strcmp(path, "/api/reset") == 0) {
+        if (!is_authorized_mutation(req, header_len, query)) {
+            const char *unauth = "{\"error\":\"unauthorized\"}";
+            send_http_response(client_fd, 401, "Unauthorized", "application/json", unauth, strlen(unauth));
+            return;
+        }
+        pulse_reset_stats();
+        pthread_mutex_lock(&g_pulse.lock);
+        uint32_t seq = g_pulse.reset_seq;
+        pthread_mutex_unlock(&g_pulse.lock);
+
+        int len = snprintf(
+            json_buf, HTTP_JSON_CAP,
+            "{\"ok\":true,\"reset_seq\":%u}",
+            (unsigned)seq
         );
         send_http_response(client_fd, 200, "OK", "application/json", json_buf, (size_t)len);
         return;

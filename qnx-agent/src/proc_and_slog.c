@@ -129,11 +129,12 @@ static uint64_t read_free_ram_kb(void) {
 void pulse_refresh_proc_info(void) {
     pulse_proc_entry_t tmp_procs[PULSE_MAX_PROCS];
     uint32_t proc_count = 0;
+    uint32_t proc_total = 0;
 
     DIR *dir = opendir("/proc");
     if (dir != NULL) {
         struct dirent *de;
-        while ((de = readdir(dir)) != NULL && proc_count < PULSE_MAX_PROCS) {
+        while ((de = readdir(dir)) != NULL) {
             if (!isdigit((unsigned char)de->d_name[0])) {
                 continue;
             }
@@ -153,33 +154,36 @@ void pulse_refresh_proc_info(void) {
             procfs_info info;
             memset(&info, 0, sizeof(info));
             if (devctl(fd, DCMD_PROC_INFO, &info, sizeof(info), NULL) == EOK) {
-                pulse_proc_entry_t *entry = &tmp_procs[proc_count];
-                memset(entry, 0, sizeof(*entry));
-                entry->pid = (int32_t)info.pid;
-                entry->num_threads = (int32_t)info.num_threads;
-                entry->priority = (int32_t)info.priority;
+                proc_total++;
+                if (proc_count < PULSE_MAX_PROCS) {
+                    pulse_proc_entry_t *entry = &tmp_procs[proc_count];
+                    memset(entry, 0, sizeof(*entry));
+                    entry->pid = (int32_t)info.pid;
+                    entry->num_threads = (int32_t)info.num_threads;
+                    entry->priority = (int32_t)info.priority;
 
-                int pol = sched_getscheduler(pid);
-                entry->policy = (pol >= 0) ? pol : 0;
+                    int pol = sched_getscheduler(pid);
+                    entry->policy = (pol >= 0) ? pol : 0;
 
-                if (pid == 1) {
-                    snprintf(entry->name, PULSE_PROC_NAME_LEN, "procnto");
-                } else {
-                    struct {
-                        procfs_debuginfo dbg;
-                        char buf[PATH_MAX];
-                    } name_buf;
-                    memset(&name_buf, 0, sizeof(name_buf));
-                    if (devctl(fd, DCMD_PROC_MAPDEBUG_BASE, &name_buf, sizeof(name_buf), NULL) == EOK &&
-                        name_buf.dbg.path[0] != '\0') {
-                        const char *base = strrchr(name_buf.dbg.path, '/');
-                        snprintf(entry->name, PULSE_PROC_NAME_LEN, "%s",
-                                 base != NULL ? base + 1 : name_buf.dbg.path);
+                    if (pid == 1) {
+                        snprintf(entry->name, PULSE_PROC_NAME_LEN, "procnto");
                     } else {
-                        snprintf(entry->name, PULSE_PROC_NAME_LEN, "pid-%d", (int)pid);
+                        struct {
+                            procfs_debuginfo dbg;
+                            char buf[PATH_MAX];
+                        } name_buf;
+                        memset(&name_buf, 0, sizeof(name_buf));
+                        if (devctl(fd, DCMD_PROC_MAPDEBUG_BASE, &name_buf, sizeof(name_buf), NULL) == EOK &&
+                            name_buf.dbg.path[0] != '\0') {
+                            const char *base = strrchr(name_buf.dbg.path, '/');
+                            snprintf(entry->name, PULSE_PROC_NAME_LEN, "%s",
+                                     base != NULL ? base + 1 : name_buf.dbg.path);
+                        } else {
+                            snprintf(entry->name, PULSE_PROC_NAME_LEN, "pid-%d", (int)pid);
+                        }
                     }
+                    proc_count++;
                 }
-                proc_count++;
             }
 
             close(fd);
@@ -207,15 +211,19 @@ void pulse_refresh_proc_info(void) {
     if (end_s > 0 && now_s < (uint64_t)end_s) {
         g_pulse.telemetry.stress_active = 1U;
         g_pulse.telemetry.stress_remaining_sec = (uint32_t)((uint64_t)end_s - now_s);
+        g_pulse.telemetry.stress_priority = g_pulse.stress_prio;
     } else {
         g_pulse.telemetry.stress_active = 0U;
         g_pulse.telemetry.stress_remaining_sec = 0U;
+        g_pulse.stress_prio = PULSE_STRESS_PRIO_DEF;
+        g_pulse.telemetry.stress_priority = PULSE_STRESS_PRIO_DEF;
     }
     g_pulse.telemetry.fault_injected = g_pulse.fault_injected ? 1U : 0U;
 
     g_pulse.telemetry.mem_total_kb = total_kb;
     g_pulse.telemetry.mem_free_kb = free_kb;
     g_pulse.telemetry.proc_count = proc_count;
+    g_pulse.telemetry.proc_total = proc_total;
     if (proc_count > 0) {
         memcpy(g_pulse.telemetry.procs, tmp_procs, proc_count * sizeof(pulse_proc_entry_t));
     }

@@ -1,4 +1,5 @@
 #include "pulse_agent.h"
+#include "pulse_stats.h"
 
 #include <errno.h>
 #include <pthread.h>
@@ -14,10 +15,10 @@
 #include <time.h>
 #include <unistd.h>
 
-#define IPC_MSG_MAGIC     0x51504C53U
-#define IPC_WINDOW_SIZE   64
-#define JITTER_WINDOW     16
-#define STRESS_THREADS    8
+#define IPC_MSG_MAGIC          0x51504C53U
+#define STRESS_THREADS         8
+#define SCHED_PERIOD_NS        10000000LL /* 10 ms */
+#define SCHED_DEADLINE_US      10000U     /* 10 ms lateness threshold */
 
 typedef struct {
     uint32_t magic;
@@ -29,17 +30,8 @@ static pthread_mutex_t g_chan_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  g_chan_cond = PTHREAD_COND_INITIALIZER;
 static int             g_ipc_chid  = -1;
 
-static int cmp_double(const void *a, const void *b) {
-    double da = *(const double *)a;
-    double db = *(const double *)b;
-    if (da < db) return -1;
-    if (da > db) return 1;
-    return 0;
-}
-
-static int64_t timespec_diff_ns(const struct timespec *a, const struct timespec *b) {
-    return ((int64_t)a->tv_sec - (int64_t)b->tv_sec) * 1000000000LL +
-           ((int64_t)a->tv_nsec - (int64_t)b->tv_nsec);
+static int64_t timespec_to_ns(const struct timespec *ts) {
+    return (int64_t)ts->tv_sec * 1000000000LL + (int64_t)ts->tv_nsec;
 }
 
 static void timespec_add_ns(struct timespec *ts, int64_t add_ns) {
@@ -51,6 +43,13 @@ static void timespec_add_ns(struct timespec *ts, int64_t add_ns) {
         nsec += 1000000000LL;
     }
     ts->tv_nsec = (long)nsec;
+}
+
+static uint32_t get_reset_seq(void) {
+    pthread_mutex_lock(&g_pulse.lock);
+    uint32_t seq = g_pulse.reset_seq;
+    pthread_mutex_unlock(&g_pulse.lock);
+    return seq;
 }
 
 static void *ipc_server_thread(void *arg) {
@@ -86,9 +85,14 @@ static void *ipc_server_thread(void *arg) {
         }
 
         msg_counter++;
-        if (g_pulse.fault_injected && (msg_counter % 8ULL == 0ULL)) {
-            /* Inject realistic 15 ms handler stall when fault mode is enabled */
-            usleep(15000);
+        if ((msg_counter % 8ULL) == 0ULL) {
+            pthread_mutex_lock(&g_pulse.lock);
+            bool fault = g_pulse.fault_injected;
+            pthread_mutex_unlock(&g_pulse.lock);
+            if (fault) {
+                /* Inject realistic 15 ms handler stall when fault mode is enabled */
+                usleep(15000);
+            }
         }
 
         pulse_ipc_msg_t rep = req;
@@ -129,14 +133,21 @@ static void *ipc_client_thread(void *arg) {
     g_pulse.telemetry.cycles_per_sec = cps;
     pthread_mutex_unlock(&g_pulse.lock);
 
-    double window[IPC_WINDOW_SIZE];
-    uint32_t win_pos = 0;
-    uint32_t win_fill = 0;
+    pulse_hist_t ipc_hist;
+    pulse_hist_init(&ipc_hist);
+    uint32_t seen_reset = get_reset_seq();
     uint32_t seq = 0;
 
     while (g_pulse.running) {
+        uint32_t cur_reset = get_reset_seq();
+        if (cur_reset != seen_reset) {
+            pulse_hist_init(&ipc_hist);
+            seen_reset = cur_reset;
+        }
+
         double burst_sum = 0.0;
-        const uint32_t burst_count = 16;
+        uint32_t burst_ok = 0;
+        const uint32_t burst_count = 16U;
 
         for (uint32_t i = 0; i < burst_count && g_pulse.running; i++) {
             pulse_ipc_msg_t req;
@@ -151,34 +162,26 @@ static void *ipc_client_thread(void *arg) {
 
             if (rc == 0 && t1 >= t0) {
                 double us = ((double)(t1 - t0) * 1000000.0) / (double)cps;
-                window[win_pos] = us;
-                win_pos = (win_pos + 1U) % IPC_WINDOW_SIZE;
-                if (win_fill < IPC_WINDOW_SIZE) {
-                    win_fill++;
-                }
+                pulse_hist_record(&ipc_hist, us);
                 burst_sum += us;
+                burst_ok++;
             }
         }
 
-        if (win_fill > 0) {
-            double sorted[IPC_WINDOW_SIZE];
-            memcpy(sorted, window, win_fill * sizeof(double));
-            qsort(sorted, win_fill, sizeof(double), cmp_double);
-
-            double sum = 0.0;
-            for (uint32_t i = 0; i < win_fill; i++) {
-                sum += sorted[i];
-            }
-
-            uint32_t p99_idx = (uint32_t)(((uint64_t)(win_fill - 1U) * 99ULL) / 100ULL);
-            double burst_avg = burst_sum / (double)burst_count;
+        if (burst_ok > 0U && ipc_hist.count > 0ULL) {
+            double burst_avg = burst_sum / (double)burst_ok;
+            double avg_us    = pulse_hist_avg(&ipc_hist);
+            double p50_us    = pulse_hist_percentile(&ipc_hist, 50.0);
+            double p99_us    = pulse_hist_percentile(&ipc_hist, 99.0);
 
             pthread_mutex_lock(&g_pulse.lock);
-            g_pulse.telemetry.ipc_samples += burst_count;
-            g_pulse.telemetry.ipc_latency_avg_us = sum / (double)win_fill;
-            g_pulse.telemetry.ipc_latency_min_us = sorted[0];
-            g_pulse.telemetry.ipc_latency_max_us = sorted[win_fill - 1U];
-            g_pulse.telemetry.ipc_latency_p99_us = sorted[p99_idx];
+            g_pulse.telemetry.ipc_samples         = ipc_hist.count;
+            g_pulse.telemetry.ipc_latency_avg_us  = avg_us;
+            g_pulse.telemetry.ipc_latency_min_us  = ipc_hist.min_us;
+            g_pulse.telemetry.ipc_latency_max_us  = ipc_hist.max_us;
+            g_pulse.telemetry.ipc_latency_p50_us  = p50_us;
+            g_pulse.telemetry.ipc_latency_p99_us  = p99_us;
+            g_pulse.telemetry.ipc_latency_ewma_us = ipc_hist.ewma_us;
 
             if (g_pulse.telemetry.ipc_history_count < PULSE_IPC_HIST_SIZE) {
                 g_pulse.telemetry.ipc_history_us[g_pulse.telemetry.ipc_history_count++] = burst_avg;
@@ -204,26 +207,37 @@ static void *jitter_bench_thread(void *arg) {
     struct sched_param sp;
     memset(&sp, 0, sizeof(sp));
     if (is_rt) {
-        sp.sched_priority = 20;
+        sp.sched_priority = PULSE_RT_PRIO;
         if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != 0) {
-            pulse_log(SLOG2_WARNING, "SCHED_FIFO priority 20 unavailable (%s)", strerror(errno));
+            pulse_log(SLOG2_WARNING, "SCHED_FIFO priority %d unavailable (%s)",
+                      sp.sched_priority, strerror(errno));
         } else {
-            pulse_log(SLOG2_INFO, "RT jitter probe bound to SCHED_FIFO priority %d", sp.sched_priority);
+            pulse_log(SLOG2_INFO, "RT jitter probe bound to SCHED_FIFO priority %d",
+                      sp.sched_priority);
         }
     } else {
-        sp.sched_priority = 9;
+        sp.sched_priority = PULSE_NORM_PRIO;
         pthread_setschedparam(pthread_self(), SCHED_OTHER, &sp);
     }
 
-    const int64_t period_ns = 10000000LL; /* 10 ms */
+    const int64_t period_ns    = SCHED_PERIOD_NS;
+    const int64_t threshold_ns = (int64_t)SCHED_DEADLINE_US * 1000LL;
+
+    pulse_sched_stats_t sched_stats;
+    pulse_sched_init(&sched_stats, period_ns, threshold_ns);
+    uint32_t seen_reset = get_reset_seq();
+
     struct timespec next_wake;
     clock_gettime(CLOCK_MONOTONIC, &next_wake);
 
-    double samples[JITTER_WINDOW];
-    uint32_t pos = 0;
-    uint32_t fill = 0;
-
     while (g_pulse.running) {
+        uint32_t cur_reset = get_reset_seq();
+        if (cur_reset != seen_reset) {
+            pulse_sched_init(&sched_stats, period_ns, threshold_ns);
+            seen_reset = cur_reset;
+            clock_gettime(CLOCK_MONOTONIC, &next_wake);
+        }
+
         timespec_add_ns(&next_wake, period_ns);
         int rc = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_wake, NULL);
         if (rc != 0) {
@@ -234,58 +248,76 @@ static void *jitter_bench_thread(void *arg) {
         struct timespec actual;
         clock_gettime(CLOCK_MONOTONIC, &actual);
 
-        int64_t diff_ns = timespec_diff_ns(&actual, &next_wake);
-        if (diff_ns < 0) {
-            diff_ns = -diff_ns;
-        }
-        double jitter_us = (double)diff_ns / 1000.0;
+        int64_t expected_ns = timespec_to_ns(&next_wake);
+        int64_t actual_ns   = timespec_to_ns(&actual);
 
-        samples[pos] = jitter_us;
-        pos = (pos + 1U) % JITTER_WINDOW;
-        if (fill < JITTER_WINDOW) {
-            fill++;
+        (void)pulse_sched_record(&sched_stats, expected_ns, actual_ns);
+
+        /* Reset timeline on large starvation/overrun gaps (> 2x period) to avoid catch-up spin */
+        if ((actual_ns - expected_ns) > (2LL * period_ns)) {
+            next_wake = actual;
         }
 
-        if (fill > 0) {
-            double sum = 0.0;
-            double max_v = 0.0;
-            for (uint32_t i = 0; i < fill; i++) {
-                sum += samples[i];
-                if (samples[i] > max_v) {
-                    max_v = samples[i];
-                }
-            }
+        double avg_us     = pulse_hist_avg(&sched_stats.hist);
+        double max_us     = sched_stats.hist.max_us;
+        double miss_ratio = pulse_sched_miss_ratio(&sched_stats);
 
-            pthread_mutex_lock(&g_pulse.lock);
-            if (is_rt) {
-                g_pulse.telemetry.rt_jitter_avg_us = sum / (double)fill;
-                g_pulse.telemetry.rt_jitter_max_us = max_v;
-            } else {
-                g_pulse.telemetry.norm_jitter_avg_us = sum / (double)fill;
-                g_pulse.telemetry.norm_jitter_max_us = max_v;
-            }
-            pthread_mutex_unlock(&g_pulse.lock);
+        pthread_mutex_lock(&g_pulse.lock);
+        if (is_rt) {
+            g_pulse.telemetry.rt_jitter_avg_us   = avg_us;
+            g_pulse.telemetry.rt_jitter_max_us   = max_us;
+            g_pulse.telemetry.rt_last_signed_us  = sched_stats.last_signed_us;
+            g_pulse.telemetry.rt_periods         = sched_stats.total_periods;
+            g_pulse.telemetry.rt_deadline_misses = sched_stats.deadline_misses;
+            g_pulse.telemetry.rt_miss_ratio      = miss_ratio;
+        } else {
+            g_pulse.telemetry.norm_jitter_avg_us   = avg_us;
+            g_pulse.telemetry.norm_jitter_max_us   = max_us;
+            g_pulse.telemetry.norm_last_signed_us  = sched_stats.last_signed_us;
+            g_pulse.telemetry.norm_periods         = sched_stats.total_periods;
+            g_pulse.telemetry.norm_deadline_misses = sched_stats.deadline_misses;
+            g_pulse.telemetry.norm_miss_ratio      = miss_ratio;
         }
+        pthread_mutex_unlock(&g_pulse.lock);
     }
 
     return NULL;
 }
 
+static void apply_worker_prio(uint32_t *current_prio, uint32_t target_prio) {
+    if (target_prio < 1U) {
+        target_prio = PULSE_STRESS_PRIO_DEF;
+    }
+    if (target_prio > PULSE_STRESS_PRIO_MAX) {
+        target_prio = PULSE_STRESS_PRIO_MAX;
+    }
+    if (*current_prio != target_prio) {
+        struct sched_param sp;
+        memset(&sp, 0, sizeof(sp));
+        sp.sched_priority = (int)target_prio;
+        if (pthread_setschedparam(pthread_self(), SCHED_RR, &sp) == 0) {
+            *current_prio = target_prio;
+        }
+    }
+}
+
 static void *stress_worker_thread(void *arg) {
     (void)arg;
 
-    /* Same priority (9) as SCHED_OTHER probe: forces genuine QNX round-robin contention while keeping prio 10+ I/O & prio 20 RT unblocked */
-    struct sched_param sp;
-    memset(&sp, 0, sizeof(sp));
-    sp.sched_priority = 9;
-    pthread_setschedparam(pthread_self(), SCHED_RR, &sp);
+    uint32_t current_prio = 0;
+    apply_worker_prio(&current_prio, PULSE_STRESS_PRIO_DEF);
 
     volatile double acc = 1.0001;
     while (g_pulse.running) {
         uint64_t now_s = pulse_uptime_sec();
+        pthread_mutex_lock(&g_pulse.lock);
         uint32_t end_s = g_pulse.stress_end_sec;
+        uint32_t target_prio = g_pulse.stress_prio;
+        pthread_mutex_unlock(&g_pulse.lock);
 
-        if (end_s > 0 && now_s < (uint64_t)end_s) {
+        if (end_s > 0U && now_s < (uint64_t)end_s) {
+            apply_worker_prio(&current_prio, target_prio);
+
             for (uint32_t i = 0; i < 60000U; i++) {
                 acc = acc * 1.0000013 + 0.0000007;
                 if (acc > 10000.0) {
@@ -293,6 +325,7 @@ static void *stress_worker_thread(void *arg) {
                 }
             }
         } else {
+            apply_worker_prio(&current_prio, PULSE_STRESS_PRIO_DEF);
             usleep(100000);
         }
     }
@@ -301,29 +334,42 @@ static void *stress_worker_thread(void *arg) {
     return NULL;
 }
 
-void pulse_trigger_stress(uint32_t duration_sec) {
-    if (duration_sec == 0) {
-        duration_sec = 10;
+void pulse_trigger_stress_ex(uint32_t duration_sec, uint32_t stress_prio) {
+    if (duration_sec == 0U) {
+        duration_sec = 10U;
     }
-    if (duration_sec > 30) {
-        duration_sec = 30;
+    if (duration_sec > 30U) {
+        duration_sec = 30U;
+    }
+    if (stress_prio < 1U) {
+        stress_prio = PULSE_STRESS_PRIO_DEF;
+    }
+    if (stress_prio > PULSE_STRESS_PRIO_MAX) {
+        stress_prio = PULSE_STRESS_PRIO_MAX;
     }
 
     uint64_t now_s = pulse_uptime_sec();
-    g_pulse.stress_end_sec = (uint32_t)(now_s + duration_sec);
 
     pthread_mutex_lock(&g_pulse.lock);
-    g_pulse.telemetry.stress_active = 1;
+    g_pulse.stress_prio = stress_prio;
+    g_pulse.stress_end_sec = (uint32_t)(now_s + duration_sec);
+    g_pulse.telemetry.stress_active        = 1U;
     g_pulse.telemetry.stress_remaining_sec = duration_sec;
+    g_pulse.telemetry.stress_priority      = stress_prio;
     pthread_mutex_unlock(&g_pulse.lock);
 
-    pulse_log(SLOG2_WARNING, "CPU stress load triggered for %u seconds", duration_sec);
+    pulse_log(SLOG2_WARNING,
+              "CPU stress load triggered for %u seconds at SCHED_RR priority %u",
+              duration_sec, stress_prio);
+}
+
+void pulse_trigger_stress(uint32_t duration_sec) {
+    pulse_trigger_stress_ex(duration_sec, PULSE_STRESS_PRIO_DEF);
 }
 
 void pulse_set_fault(bool enabled) {
-    g_pulse.fault_injected = enabled;
-
     pthread_mutex_lock(&g_pulse.lock);
+    g_pulse.fault_injected = enabled;
     g_pulse.telemetry.fault_injected = enabled ? 1U : 0U;
     pthread_mutex_unlock(&g_pulse.lock);
 
@@ -332,6 +378,40 @@ void pulse_set_fault(bool enabled) {
     } else {
         pulse_log(SLOG2_INFO, "Fault injection CLEARED: IPC handler nominal");
     }
+}
+
+void pulse_reset_stats(void) {
+    pthread_mutex_lock(&g_pulse.lock);
+    uint32_t seq = ++g_pulse.reset_seq;
+
+    g_pulse.telemetry.ipc_samples         = 0ULL;
+    g_pulse.telemetry.ipc_latency_avg_us  = 0.0;
+    g_pulse.telemetry.ipc_latency_min_us  = 0.0;
+    g_pulse.telemetry.ipc_latency_max_us  = 0.0;
+    g_pulse.telemetry.ipc_latency_p50_us  = 0.0;
+    g_pulse.telemetry.ipc_latency_p99_us  = 0.0;
+    g_pulse.telemetry.ipc_latency_ewma_us = 0.0;
+    g_pulse.telemetry.ipc_history_count   = 0U;
+    memset(g_pulse.telemetry.ipc_history_us, 0, sizeof(g_pulse.telemetry.ipc_history_us));
+
+    g_pulse.telemetry.rt_jitter_avg_us     = 0.0;
+    g_pulse.telemetry.rt_jitter_max_us     = 0.0;
+    g_pulse.telemetry.rt_last_signed_us    = 0.0;
+    g_pulse.telemetry.rt_periods           = 0ULL;
+    g_pulse.telemetry.rt_deadline_misses   = 0ULL;
+    g_pulse.telemetry.rt_miss_ratio        = 0.0;
+
+    g_pulse.telemetry.norm_jitter_avg_us   = 0.0;
+    g_pulse.telemetry.norm_jitter_max_us   = 0.0;
+    g_pulse.telemetry.norm_last_signed_us  = 0.0;
+    g_pulse.telemetry.norm_periods         = 0ULL;
+    g_pulse.telemetry.norm_deadline_misses = 0ULL;
+    g_pulse.telemetry.norm_miss_ratio      = 0.0;
+
+    g_pulse.telemetry.resmgr_reads         = 0U;
+    pthread_mutex_unlock(&g_pulse.lock);
+
+    pulse_log(SLOG2_INFO, "Telemetry counters and histograms reset (seq=%u)", seq);
 }
 
 int pulse_ipc_start(void) {

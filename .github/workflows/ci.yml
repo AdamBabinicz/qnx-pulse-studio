@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  c-unit-tests:
+    name: QNX Agent Stats Unit Tests (C)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile and run C unit tests
+        run: |
+          gcc -std=gnu11 -Wall -Wextra -Werror -O2 \
+            -I qnx-agent/src \
+            tests/c/test_pulse_stats.c \
+            qnx-agent/src/pulse_stats.c \
+            -lm -o /tmp/test_pulse_stats
+          /tmp/test_pulse_stats
+
+  web-checks:
+    name: Web Studio Tests, Lint & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit & i18n parity tests
+        run: node tests/studio.test.mjs
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Build Next.js production bundle
+        run: npm run build

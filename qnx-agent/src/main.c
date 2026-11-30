@@ -48,6 +48,9 @@ int main(int argc, char **argv) {
 
     g_pulse.running = true;
     g_pulse.start_time_ms = pulse_now_ms();
+    g_pulse.stress_prio = PULSE_STRESS_PRIO_DEF;
+    g_pulse.telemetry.stress_priority = PULSE_STRESS_PRIO_DEF;
+    g_pulse.telemetry.deadline_threshold_us = 10000U;
 
     install_signal_handlers();
 

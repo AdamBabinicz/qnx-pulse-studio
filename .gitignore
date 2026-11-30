@@ -19,3 +19,8 @@ qnx-vm/local/ssh-ident
 .DS_Store
 Thumbs.db
 *.log
+# Local IDE & test binaries
+.vscode/
+tests/c/test_pulse_stats
+tests/c/*.bin
+tests/c/*.exe
