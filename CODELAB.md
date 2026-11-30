@@ -18,7 +18,7 @@ In this hands-on codelab, you will build, boot, and instrument a complete **QNX 
 
 Before starting, confirm that the following tools are installed on your Windows 11 host:
 
-1. **QNX Software Development Platform 8.0** (default path used by our scripts: `C:\Users\legion\qnx800\qnxsdp-env.bat`).
+1. **QNX Software Development Platform 8.0** (default path used by our scripts: `%USERPROFILE%\qnx800\qnxsdp-env.bat`).
 2. **QEMU** (`qemu-system-x86_64.exe` installed via Scoop or available on `PATH`).
 3. **Node.js 20+** and **npm**.
 4. **Visual Studio Code** (recommended for editing C, PowerShell, and TypeScript files side-by-side).

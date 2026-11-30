@@ -2,11 +2,8 @@
 param(
     [ValidateSet("x86_64", "aarch64le")]
     [string]$Arch = "x86_64",
-
     [switch]$Clean,
-
     [switch]$RebuildVm,
-
     [string]$SdpPath = ""
 )
 
@@ -26,11 +23,14 @@ function Resolve-QnxEnvBat {
         $candidates += (Join-Path $OverridePath "qnxsdp-env.bat")
     }
     if (-not [string]::IsNullOrWhiteSpace($env:QNX_SDP_ROOT)) {
+        $candidates += $env:QNX_SDP_ROOT
         $candidates += (Join-Path $env:QNX_SDP_ROOT "qnxsdp-env.bat")
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:QNX_BASE)) {
+        $candidates += (Join-Path $env:QNX_BASE "qnxsdp-env.bat")
     }
     $candidates += @(
         (Join-Path $env:USERPROFILE "qnx800\qnxsdp-env.bat"),
-        "C:\Users\legion\qnx800\qnxsdp-env.bat",
         "C:\qnx800\qnxsdp-env.bat"
     )
 
@@ -40,7 +40,7 @@ function Resolve-QnxEnvBat {
         }
     }
 
-    throw "Could not find qnxsdp-env.bat. Pass -SdpPath <path-to-qnx800> or set QNX_SDP_ROOT."
+    throw "Could not find qnxsdp-env.bat. Pass -SdpPath <path-to-qnx800> or set QNX_SDP_ROOT / QNX_BASE."
 }
 
 function Invoke-InQnxCmd {

@@ -93,7 +93,7 @@ qnx-pulse-studio/
 
 ## Prerequisites (Windows 11 Host)
 
-- **QNX Software Development Platform (SDP) 8.0** (e.g., `C:\Users\legion\qnx800\qnxsdp-env.bat`)
+- **QNX Software Development Platform (SDP) 8.0** (e.g., `%USERPROFILE%\qnx800\qnxsdp-env.bat`)
 - **QEMU** (`qemu-system-x86_64` on `PATH` or installed via Scoop)
 - **Node.js 20+** and **npm**
 
