@@ -50,7 +50,6 @@ static iofunc_funcs_t         g_fs_funcs;
 static resmgr_io_funcs_t      g_io_funcs;
 static iofunc_attr_t          g_attr;
 static iofunc_mount_t         g_mount;
-static uint32_t               g_devctl_calls = 0;
 
 size_t pulse_format_dev_status(char *buf, size_t max_len) {
     if (buf == NULL || max_len == 0) {
@@ -58,10 +57,8 @@ size_t pulse_format_dev_status(char *buf, size_t max_len) {
     }
 
     pulse_telemetry_t snap;
-    uint32_t devctl_calls = 0;
     pthread_mutex_lock(&g_pulse.lock);
     snap = g_pulse.telemetry;
-    devctl_calls = g_devctl_calls;
     pthread_mutex_unlock(&g_pulse.lock);
 
     int written = snprintf(
@@ -91,7 +88,7 @@ size_t pulse_format_dev_status(char *buf, size_t max_len) {
         (unsigned long long)snap.mem_total_kb,
         snap.proc_count,
         snap.resmgr_reads,
-        devctl_calls,
+        snap.devctl_calls,
         (unsigned)PULSE_DEVCTL_ABI_VERSION,
         snap.stress_active ? "ACTIVE" : "IDLE",
         snap.stress_remaining_sec,
@@ -110,7 +107,6 @@ size_t pulse_format_dev_status(char *buf, size_t max_len) {
 
 static pulse_dev_ocb_t *pulse_ocb_calloc(resmgr_context_t *ctp, IOFUNC_ATTR_T *attr) {
     (void)ctp;
-
     pulse_dev_ocb_t *ocb = (pulse_dev_ocb_t *)calloc(1, sizeof(*ocb));
     if (ocb == NULL) {
         return NULL;
@@ -139,7 +135,6 @@ static int pulse_io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *oc
         pthread_mutex_lock(&g_pulse.lock);
         g_pulse.telemetry.resmgr_reads++;
         pthread_mutex_unlock(&g_pulse.lock);
-
         ocb->reads++;
         ocb->status_len = pulse_format_dev_status(ocb->status, sizeof(ocb->status));
     }
@@ -205,7 +200,7 @@ static int pulse_io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *
     } else if (strcmp(cmd, "reset") == 0) {
         pthread_mutex_lock(&g_pulse.lock);
         g_pulse.telemetry.resmgr_reads = 0;
-        g_devctl_calls = 0;
+        g_pulse.telemetry.devctl_calls = 0;
         pthread_mutex_unlock(&g_pulse.lock);
         pulse_log(SLOG2_INFO, "Counters reset via write(%s)", PULSE_DEV_PATH);
     } else if (copy_len > 0) {
@@ -216,7 +211,6 @@ static int pulse_io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *
     if (nbytes > 0) {
         ocb->hdr.attr->flags |= IOFUNC_ATTR_MTIME | IOFUNC_ATTR_CTIME;
     }
-
     return EOK;
 }
 
@@ -225,10 +219,8 @@ static int pulse_devctl_reply(resmgr_context_t *ctp, io_devctl_t *msg,
     if ((sizeof(msg->o) + len) > (size_t)PULSE_DEVCTL_REPLY_MAX) {
         return ENOMEM;
     }
-
     memset(&msg->o, 0, sizeof(msg->o));
     msg->o.nbytes = (int32_t)len;
-
     SETIOV(ctp->iov, &msg->o, sizeof(msg->o));
     SETIOV(ctp->iov + 1, ocb_payload, len);
     return _RESMGR_NPARTS(2);
@@ -236,42 +228,34 @@ static int pulse_devctl_reply(resmgr_context_t *ctp, io_devctl_t *msg,
 
 static void pulse_build_snapshot(pulse_snapshot_t *out) {
     pulse_telemetry_t snap;
-    uint32_t devctl_calls = 0;
 
     pthread_mutex_lock(&g_pulse.lock);
     snap = g_pulse.telemetry;
-    devctl_calls = g_devctl_calls;
     pthread_mutex_unlock(&g_pulse.lock);
 
     memset(out, 0, sizeof(*out));
     out->abi_version = PULSE_DEVCTL_ABI_VERSION;
     out->struct_size = (uint32_t)sizeof(*out);
-
     out->timestamp_ms = snap.timestamp_ms;
     out->uptime_sec = snap.uptime_sec;
     out->cycles_per_sec = snap.cycles_per_sec;
-
     out->ipc_samples = snap.ipc_samples;
     out->ipc_latency_avg_us = snap.ipc_latency_avg_us;
     out->ipc_latency_min_us = snap.ipc_latency_min_us;
     out->ipc_latency_max_us = snap.ipc_latency_max_us;
     out->ipc_latency_p99_us = snap.ipc_latency_p99_us;
-
     out->rt_jitter_avg_us = snap.rt_jitter_avg_us;
     out->rt_jitter_max_us = snap.rt_jitter_max_us;
     out->norm_jitter_avg_us = snap.norm_jitter_avg_us;
     out->norm_jitter_max_us = snap.norm_jitter_max_us;
-
     out->resmgr_reads = snap.resmgr_reads;
-    out->devctl_calls = devctl_calls;
+    out->devctl_calls = snap.devctl_calls;
     out->stress_active = snap.stress_active;
     out->stress_remaining_sec = snap.stress_remaining_sec;
     out->fault_injected = snap.fault_injected;
     out->proc_count = snap.proc_count;
-
     out->mem_free_kb = snap.mem_free_kb;
     out->mem_total_kb = snap.mem_total_kb;
-
     snprintf(out->os_version, sizeof(out->os_version), "%.31s", snap.os_version);
     snprintf(out->arch, sizeof(out->arch), "%.31s", snap.arch);
     snprintf(out->hostname, sizeof(out->hostname), "%.63s", snap.hostname);
@@ -286,7 +270,6 @@ static void pulse_build_config(pulse_config_t *out) {
     out->max_procs = PULSE_MAX_PROCS;
     out->status_max_bytes = PULSE_DEVCTL_STATUS_MAX;
     out->reply_max_bytes = PULSE_DEVCTL_REPLY_MAX;
-
     snprintf(out->agent_version, sizeof(out->agent_version), "%.15s", PULSE_AGENT_VERSION);
     snprintf(out->dev_path, sizeof(out->dev_path), "%.31s", PULSE_DEV_PATH);
 }
@@ -305,9 +288,8 @@ static int pulse_io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T
             return EINVAL;
         }
         pthread_mutex_lock(&g_pulse.lock);
-        g_devctl_calls++;
+        g_pulse.telemetry.devctl_calls++;
         pthread_mutex_unlock(&g_pulse.lock);
-
         pulse_build_snapshot(&ocb->reply_buf.snap);
         return pulse_devctl_reply(ctp, msg, &ocb->reply_buf.snap, sizeof(ocb->reply_buf.snap));
 
@@ -316,9 +298,8 @@ static int pulse_io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T
             return EINVAL;
         }
         pthread_mutex_lock(&g_pulse.lock);
-        g_devctl_calls++;
+        g_pulse.telemetry.devctl_calls++;
         pthread_mutex_unlock(&g_pulse.lock);
-
         pulse_build_config(&ocb->reply_buf.cfg);
         return pulse_devctl_reply(ctp, msg, &ocb->reply_buf.cfg, sizeof(ocb->reply_buf.cfg));
 
@@ -328,7 +309,7 @@ static int pulse_io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T
             return EINVAL;
         }
         pthread_mutex_lock(&g_pulse.lock);
-        g_devctl_calls++;
+        g_pulse.telemetry.devctl_calls++;
         pthread_mutex_unlock(&g_pulse.lock);
 
         pulse_control_t *ctl = &ocb->reply_buf.ctl;
@@ -343,7 +324,6 @@ static int pulse_io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T
         }
 
         pulse_trigger_stress(seconds);
-
         ctl->value = seconds;
         ctl->status = 0U;
         ctl->deadline_uptime_sec = pulse_uptime_sec() + (uint64_t)seconds;
@@ -356,14 +336,13 @@ static int pulse_io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T
             return EINVAL;
         }
         pthread_mutex_lock(&g_pulse.lock);
-        g_devctl_calls++;
+        g_pulse.telemetry.devctl_calls++;
         pthread_mutex_unlock(&g_pulse.lock);
 
         pulse_control_t *ctl = &ocb->reply_buf.ctl;
         memcpy(ctl, _DEVCTL_DATA(msg->i), sizeof(*ctl));
 
         pulse_set_fault(ctl->value != 0U);
-
         ctl->value = (ctl->value != 0U) ? 1U : 0U;
         ctl->status = 0U;
         ctl->deadline_uptime_sec = 0ULL;
@@ -373,9 +352,8 @@ static int pulse_io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T
     case DCMD_PULSE_RESET_COUNTERS:
         pthread_mutex_lock(&g_pulse.lock);
         g_pulse.telemetry.resmgr_reads = 0;
-        g_devctl_calls = 0;
+        g_pulse.telemetry.devctl_calls = 0;
         pthread_mutex_unlock(&g_pulse.lock);
-
         pulse_log(SLOG2_INFO, "Counters reset via devctl(%s)", PULSE_DEV_PATH);
         memset(&msg->o, 0, sizeof(msg->o));
         return _RESMGR_PTR(ctp, &msg->o, sizeof(msg->o));

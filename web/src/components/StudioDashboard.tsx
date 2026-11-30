@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { History, WifiOff } from "lucide-react";
 import { BUILTIN_REPLAY_PRESETS } from "@/data/replaySamples";
 import { getDictionary } from "@/i18n";
@@ -32,6 +32,17 @@ import {
 } from "./ReplayComparePanel";
 import { TopBar, type StudioTab } from "./TopBar";
 
+function isLocalBrowserHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return (
+    h === "localhost" ||
+    h === "127.0.0.1" ||
+    h === "::1" ||
+    h === "[::1]" ||
+    h.endsWith(".local")
+  );
+}
+
 export function StudioDashboard() {
   const [locale, setLocale] = useState<LocaleCode>("en");
   const [theme, setTheme] = useState<ThemeMode>("dark");
@@ -39,24 +50,29 @@ export function StudioDashboard() {
   const [dataSource, setDataSource] = useState<DataSourceMode>("live");
   const [targetUrl, setTargetUrl] = useState<string>(DEFAULT_TARGET_URL);
   const [pollingPaused, setPollingPaused] = useState<boolean>(false);
-
   const [telemetry, setTelemetry] = useState<QnxTelemetry | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [rttMs, setRttMs] = useState<number>(0);
   const [offlineReason, setOfflineReason] = useState<string | null>(null);
   const [actionPending, setActionPending] = useState<boolean>(false);
   const [prioLabPending, setPrioLabPending] = useState<boolean>(false);
-
   const [replayPresetId, setReplayPresetId] =
     useState<ReplaySelectionId>("stress");
   const [uploadedTrace, setUploadedTrace] =
     useState<TelemetrySampleEnvelope | null>(null);
+
+  const initialModeResolvedRef = useRef<boolean>(false);
 
   const dict = getDictionary(locale);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
+
+  const handleDataSourceChange = useCallback((mode: DataSourceMode) => {
+    initialModeResolvedRef.current = true;
+    setDataSource(mode);
+  }, []);
 
   const pollTarget = useCallback(async (url: string): Promise<boolean> => {
     try {
@@ -85,43 +101,72 @@ export function StudioDashboard() {
     }
 
     let active = true;
+    let timer: number | undefined;
 
-    const run = async () => {
-      try {
-        const payload = await fetchQnxTelemetry(targetUrl);
+    const startPolling = async () => {
+      if (!initialModeResolvedRef.current) {
+        initialModeResolvedRef.current = true;
+        await Promise.resolve();
         if (!active) return;
-        if (payload.ok && payload.telemetry) {
-          setTelemetry(payload.telemetry);
-          setStatus("connected");
-          setRttMs(payload.rttMs);
-          setOfflineReason(null);
-        } else {
-          setStatus("offline");
-          setRttMs(payload.rttMs);
-          setOfflineReason(payload.error ?? null);
+
+        const params = new URLSearchParams(window.location.search);
+        const modeParam = params.get("mode");
+        const presetParam = params.get("preset");
+
+        if (
+          presetParam === "baseline" ||
+          presetParam === "stress" ||
+          presetParam === "fault"
+        ) {
+          setReplayPresetId(presetParam);
         }
-      } catch (err) {
-        if (!active) return;
-        setStatus("error");
-        setOfflineReason(err instanceof Error ? err.message : "Network error");
+
+        const isLocal = isLocalBrowserHost(window.location.hostname);
+        if (modeParam === "replay" || (!isLocal && modeParam !== "live")) {
+          setDataSource("replay");
+          return;
+        }
+      }
+
+      const run = async () => {
+        try {
+          const payload = await fetchQnxTelemetry(targetUrl);
+          if (!active) return;
+          if (payload.ok && payload.telemetry) {
+            setTelemetry(payload.telemetry);
+            setStatus("connected");
+            setRttMs(payload.rttMs);
+            setOfflineReason(null);
+          } else {
+            setStatus("offline");
+            setRttMs(payload.rttMs);
+            setOfflineReason(payload.error ?? null);
+          }
+        } catch (err) {
+          if (!active) return;
+          setStatus("error");
+          setOfflineReason(
+            err instanceof Error ? err.message : "Network error",
+          );
+        }
+      };
+
+      void run();
+
+      if (!pollingPaused && active) {
+        timer = window.setInterval(() => {
+          void run();
+        }, 1000);
       }
     };
 
-    void run();
-
-    if (pollingPaused) {
-      return () => {
-        active = false;
-      };
-    }
-
-    const timer = window.setInterval(() => {
-      void run();
-    }, 1000);
+    void startPolling();
 
     return () => {
       active = false;
-      window.clearInterval(timer);
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+      }
     };
   }, [dataSource, targetUrl, pollingPaused]);
 
@@ -208,6 +253,7 @@ export function StudioDashboard() {
           .telemetry ?? BUILTIN_REPLAY_PRESETS[0].envelope.telemetry);
 
   const activeTelemetry = dataSource === "replay" ? replayTelemetry : telemetry;
+
   const slaPassed = activeTelemetry
     ? evaluateSlaGate(activeTelemetry, DEFAULT_SLA_THRESHOLDS).passed
     : null;
@@ -225,7 +271,7 @@ export function StudioDashboard() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         dataSource={dataSource}
-        onDataSourceChange={setDataSource}
+        onDataSourceChange={handleDataSourceChange}
         targetUrl={targetUrl}
         onTargetUrlChange={setTargetUrl}
         status={status}
@@ -258,10 +304,9 @@ export function StudioDashboard() {
                   )}
                 </div>
               </div>
-
               <button
                 type="button"
-                onClick={() => setDataSource("replay")}
+                onClick={() => handleDataSourceChange("replay")}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-white px-3 py-2 text-xs font-semibold text-cyan-800 transition-colors hover:bg-cyan-50 dark:bg-slate-900 dark:text-cyan-300 dark:hover:bg-slate-800"
               >
                 <History className="h-3.5 w-3.5" />

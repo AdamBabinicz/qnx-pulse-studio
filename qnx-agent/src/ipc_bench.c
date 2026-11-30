@@ -34,8 +34,8 @@ static pthread_mutex_t g_chan_lock  = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  g_chan_cond  = PTHREAD_COND_INITIALIZER;
 static int             g_ipc_chid   = -1;
 static int             g_pulse_chid = -1;
-static volatile uint64_t g_pulse_sent_cycles[PULSE_TS_SLOTS];
 
+static volatile uint64_t g_pulse_sent_cycles[PULSE_TS_SLOTS];
 static pthread_mutex_t g_prio_lab_run_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t        g_calibrated_25ms_iters = 0U;
 
@@ -75,8 +75,8 @@ static uint32_t calibrate_25ms_work_iters(uint64_t cps) {
     const uint32_t step_iters = 200000U;
     uint32_t total_iters = 0U;
     volatile double acc = 1.0001;
-
     uint64_t t0 = ClockCycles();
+
     while (total_iters < 40000000U) {
         for (uint32_t i = 0U; i < step_iters; i++) {
             acc = acc * 1.0000013 + 0.0000007;
@@ -100,7 +100,6 @@ static uint32_t calibrate_25ms_work_iters(uint64_t cps) {
 
 static void *ipc_server_thread(void *arg) {
     (void)arg;
-
     int chid = ChannelCreate(0);
     if (chid == -1) {
         pulse_log(SLOG2_ERROR, "ChannelCreate failed: %s", strerror(errno));
@@ -150,7 +149,6 @@ static void *ipc_server_thread(void *arg) {
 
 static void *pulse_server_thread(void *arg) {
     (void)arg;
-
     struct sched_param sp;
     memset(&sp, 0, sizeof(sp));
     sp.sched_priority = PULSE_RT_PRIO + 1;
@@ -249,9 +247,9 @@ static void *ipc_client_thread(void *arg) {
     pulse_hist_t ipc_hist;
     pulse_hist_init(&ipc_hist);
     uint32_t seen_reset = get_reset_seq();
+
     uint32_t seq = 0;
     uint32_t pulse_seq = 0;
-
     while (g_pulse.running) {
         uint32_t cur_reset = get_reset_seq();
         if (cur_reset != seen_reset) {
@@ -349,7 +347,6 @@ static void *jitter_bench_thread(void *arg) {
 
     const int64_t period_ns    = SCHED_PERIOD_NS;
     const int64_t threshold_ns = (int64_t)SCHED_DEADLINE_US * 1000LL;
-
     pulse_sched_stats_t sched_stats;
     pulse_sched_init(&sched_stats, period_ns, threshold_ns);
     uint32_t seen_reset = get_reset_seq();
@@ -377,7 +374,6 @@ static void *jitter_bench_thread(void *arg) {
 
         int64_t expected_ns = timespec_to_ns(&next_wake);
         int64_t actual_ns   = timespec_to_ns(&actual);
-
         (void)pulse_sched_record(&sched_stats, expected_ns, actual_ns);
 
         if ((actual_ns - expected_ns) > (2LL * period_ns)) {
@@ -430,7 +426,6 @@ static void *prio_inv_low_thread(void *arg) {
     pin_to_cpu0();
 
     pthread_mutex_lock(&ctx->mtx);
-
     pthread_mutex_lock(&ctx->coord_lock);
     ctx->l_has_lock = 1;
     pthread_cond_broadcast(&ctx->coord_cond);
@@ -486,7 +481,6 @@ static void *prio_inv_med_thread(void *arg) {
     uint64_t limit_cycles = (ctx->cps * 140ULL) / 1000ULL;
     uint64_t start = ClockCycles();
     volatile double acc = 1.0001;
-
     while (ctx->h_done == 0 && (ClockCycles() - start) < limit_cycles) {
         for (uint32_t i = 0U; i < 10000U; i++) {
             acc = acc * 1.0000013 + 0.0000007;
@@ -504,6 +498,7 @@ static int create_fifo_thread(pthread_t *tid, int prio, void *(*fn)(void *), voi
     pthread_attr_init(&attr);
     pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
     pthread_attr_setschedpolicy(&attr, SCHED_FIFO);
+
     struct sched_param sp;
     memset(&sp, 0, sizeof(sp));
     sp.sched_priority = prio;
@@ -615,7 +610,6 @@ static void apply_worker_prio(uint32_t *current_prio, uint32_t target_prio) {
 
 static void *stress_worker_thread(void *arg) {
     (void)arg;
-
     uint32_t current_prio = 0;
     apply_worker_prio(&current_prio, PULSE_STRESS_PRIO_DEF);
 
@@ -629,7 +623,6 @@ static void *stress_worker_thread(void *arg) {
 
         if (end_s > 0U && now_s < (uint64_t)end_s) {
             apply_worker_prio(&current_prio, target_prio);
-
             for (uint32_t i = 0; i < 60000U; i++) {
                 acc = acc * 1.0000013 + 0.0000007;
                 if (acc > 10000.0) {
@@ -641,7 +634,6 @@ static void *stress_worker_thread(void *arg) {
             usleep(100000);
         }
     }
-
     (void)acc;
     return NULL;
 }
@@ -661,7 +653,6 @@ void pulse_trigger_stress_ex(uint32_t duration_sec, uint32_t stress_prio) {
     }
 
     uint64_t now_s = pulse_uptime_sec();
-
     pthread_mutex_lock(&g_pulse.lock);
     g_pulse.stress_prio = stress_prio;
     g_pulse.stress_end_sec = (uint32_t)(now_s + duration_sec);
@@ -731,6 +722,7 @@ void pulse_reset_stats(void) {
     g_pulse.telemetry.prio_inv_last_us     = 0.0;
 
     g_pulse.telemetry.resmgr_reads         = 0U;
+    g_pulse.telemetry.devctl_calls         = 0U;
     pthread_mutex_unlock(&g_pulse.lock);
 
     pulse_log(SLOG2_INFO, "Telemetry counters and histograms reset (seq=%u)", seq);
@@ -769,6 +761,5 @@ int pulse_ipc_start(void) {
             pthread_detach(stress_tid[i]);
         }
     }
-
     return 0;
 }

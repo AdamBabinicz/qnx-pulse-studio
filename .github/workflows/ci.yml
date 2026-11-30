@@ -47,16 +47,21 @@ jobs:
             exit 1
           fi
 
-      - name: Smoke test MCP stdio server
+      - name: Smoke test MCP stdio server (Copilot, Perfetto, SARIF 2.1.0)
         run: |
           OUT=$(printf '%s\n' \
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
             '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
             '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"qnx_copilot_diagnose","arguments":{"sampleName":"stress"}}}' \
+            '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"qnx_export_perfetto","arguments":{"sampleName":"stress"}}}' \
+            '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"qnx_validate_and_fix_build","arguments":{"content":"[+script] .script = {\nio-pkt-v6-hc -d e1000\n}","autoFix":true,"format":"sarif"}}}' \
             | node mcp/qnx-pulse-mcp.mjs)
           echo "$OUT" | grep -q '"protocolVersion":"2024-11-05"'
           echo "$OUT" | grep -q 'qnx_run_prio_inversion_lab'
+          echo "$OUT" | grep -q 'qnx_export_perfetto'
           echo "$OUT" | grep -q 'prioInversion'
+          echo "$OUT" | grep -q 'displayTimeUnit'
+          echo "$OUT" | grep -q 'sarif-2.1.0'
 
   web-checks:
     name: Web Studio Tests, Lint & Build

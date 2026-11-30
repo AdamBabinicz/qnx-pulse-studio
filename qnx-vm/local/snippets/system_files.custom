@@ -1,3 +1,4 @@
 # local/snippets/system_files.custom
 # List of local binaries to embed into the QNX 8.0 system partition
 [perms=0755] bin/qnx-pulse-agent=../qnx-agent/qnx-pulse-agent
+[perms=0755] bin/qnxpulse-ctl=../qnx-agent/qnxpulse-ctl

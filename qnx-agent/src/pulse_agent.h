@@ -13,7 +13,6 @@ extern "C" {
 #define PULSE_AGENT_VERSION   "1.0.0"
 #define PULSE_HTTP_PORT       8080
 #define PULSE_DEV_PATH        "/dev/qnxpulse"
-
 #define PULSE_MAX_PROCS       64
 #define PULSE_PROC_NAME_LEN   48
 #define PULSE_MAX_SLOGS       24
@@ -76,7 +75,6 @@ typedef struct {
     uint64_t norm_periods;
     uint64_t norm_deadline_misses;
     double   norm_miss_ratio;
-
     uint32_t deadline_threshold_us;
 
     /* Priority Inversion Lab (PTHREAD_PRIO_NONE vs PTHREAD_PRIO_INHERIT) */
@@ -88,6 +86,7 @@ typedef struct {
 
     /* Resource Manager (/dev/qnxpulse) & system controls */
     uint32_t resmgr_reads;
+    uint32_t devctl_calls;
     uint32_t stress_active;
     uint32_t stress_remaining_sec;
     uint32_t stress_priority;

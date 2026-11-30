@@ -229,6 +229,7 @@ static void build_telemetry_json(str_builder_t *sb) {
             "\"last_us\":%.3f"
         "},"
         "\"resmgr_reads\":%u,"
+        "\"devctl_calls\":%u,"
         "\"stress_active\":%s,"
         "\"stress_remaining_sec\":%u,"
         "\"stress_priority\":%u,"
@@ -263,6 +264,7 @@ static void build_telemetry_json(str_builder_t *sb) {
         snap.prio_inv_inherit_us,
         snap.prio_inv_last_us,
         (unsigned)snap.resmgr_reads,
+        (unsigned)snap.devctl_calls,
         snap.stress_active ? "true" : "false",
         (unsigned)snap.stress_remaining_sec,
         (unsigned)snap.stress_priority,
@@ -301,6 +303,7 @@ static void build_telemetry_json(str_builder_t *sb) {
             msg_esc
         );
     }
+
     sb_append(sb, "]}");
 }
 
@@ -415,8 +418,8 @@ static int read_http_request(int client_fd, char *req, size_t cap, size_t *out_h
         }
         total += (size_t)n;
     }
-    req[total] = '\0';
 
+    req[total] = '\0';
     *out_header_len = header_len;
     return 0;
 }
@@ -485,14 +488,12 @@ static bool is_authorized_mutation(const char *headers, size_t headers_len, cons
     if (g_api_token == NULL || g_api_token[0] == '\0') {
         return true;
     }
-
     char hdr_tok[128];
     if (find_header_value(headers, headers_len, "X-Pulse-Token", hdr_tok, sizeof(hdr_tok)) != NULL) {
         if (strcmp(hdr_tok, g_api_token) == 0) {
             return true;
         }
     }
-
     if (query != NULL) {
         const char *qtok = strstr(query, "token=");
         if (qtok != NULL) {
@@ -505,7 +506,6 @@ static bool is_authorized_mutation(const char *headers, size_t headers_len, cons
             }
         }
     }
-
     return false;
 }
 
@@ -550,7 +550,6 @@ static void handle_client(int client_fd, char *json_buf) {
     if (query != NULL) {
         *query++ = '\0';
     }
-
     const char *body_ptr = req + header_len;
 
     if (strcmp(method, "GET") == 0 && strcmp(path, "/api/health") == 0) {
@@ -589,14 +588,13 @@ static void handle_client(int client_fd, char *json_buf) {
             send_http_response(client_fd, 401, "Unauthorized", "application/json", unauth, strlen(unauth));
             return;
         }
+
         uint32_t sec = 10U;
         uint32_t prio = PULSE_STRESS_PRIO_DEF;
-
         (void)extract_uint_json(body_ptr, "duration", &sec);
         (void)extract_uint_json(body_ptr, "sec", &sec);
         (void)extract_uint_json(body_ptr, "priority", &prio);
         (void)extract_uint_json(body_ptr, "prio", &prio);
-
         (void)extract_uint_query(query, "sec", &sec);
         (void)extract_uint_query(query, "prio", &prio);
 
@@ -622,6 +620,7 @@ static void handle_client(int client_fd, char *json_buf) {
             send_http_response(client_fd, 401, "Unauthorized", "application/json", unauth, strlen(unauth));
             return;
         }
+
         pthread_mutex_lock(&g_pulse.lock);
         bool target_state = !g_pulse.fault_injected;
         pthread_mutex_unlock(&g_pulse.lock);
@@ -637,7 +636,9 @@ static void handle_client(int client_fd, char *json_buf) {
         } else if (strstr(body_ptr, "false") != NULL) {
             target_state = false;
         }
+
         pulse_set_fault(target_state);
+
         int len = snprintf(
             json_buf, HTTP_JSON_CAP,
             "{\"ok\":true,\"fault_injected\":%s}",
@@ -656,7 +657,6 @@ static void handle_client(int client_fd, char *json_buf) {
 
         bool single_mode = false;
         bool inherit_val = true;
-
         if (query != NULL) {
             if (strstr(query, "inherit=1") != NULL || strstr(query, "inherit=true") != NULL) {
                 single_mode = true;
@@ -720,6 +720,7 @@ static void handle_client(int client_fd, char *json_buf) {
             send_http_response(client_fd, 401, "Unauthorized", "application/json", unauth, strlen(unauth));
             return;
         }
+
         pulse_reset_stats();
         pthread_mutex_lock(&g_pulse.lock);
         uint32_t seq = g_pulse.reset_seq;
@@ -776,7 +777,6 @@ static void *http_worker_thread(void *arg) {
 
 int pulse_http_run(uint16_t port) {
     signal(SIGPIPE, SIG_IGN);
-
     g_api_token = getenv("PULSE_API_TOKEN");
     const char *bind_env = getenv("PULSE_BIND_ADDR");
 
@@ -797,6 +797,7 @@ int pulse_http_run(uint16_t port) {
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_port = htons(port);
+
     if (bind_env != NULL && bind_env[0] != '\0') {
         if (inet_pton(AF_INET, bind_env, &addr.sin_addr) != 1) {
             pulse_log(SLOG2_WARNING, "Invalid PULSE_BIND_ADDR '%s', falling back to 0.0.0.0", bind_env);

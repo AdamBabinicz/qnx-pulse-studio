@@ -48,6 +48,8 @@
     "memorySub": "Pula przydzielana sysram",
     "resmgr": "Resource Manager i Pulses",
     "resmgrSub": "/dev/qnxpulse i MsgSendPulse",
+    "resmgrReads": "odczytow",
+    "devctlCalls": "devctl()",
     "uptime": "Czas pracy celu",
     "cpuClock": "Czestotliwosc TSC",
     "pulseAvg": "Opoznienie Pulse",
@@ -95,8 +97,9 @@
     "prioLabRunning": "Trwa test PI Lab...",
     "resetBtn": "Zeruj liczniki celu",
     "exportBtn": "Eksportuj slad JSON",
+    "exportPerfettoBtn": "Eksportuj slad Perfetto",
     "replayNotice": "Tryb tylko do odczytu w Replay offline. Przelacz na Cel na zywo, aby wykonac na QEMU.",
-    "devCommandHint": "Mozna tez sterowac z powloki QNX przez: echo stress > /dev/qnxpulse"
+    "devCommandHint": "Z powloki QNX: qnxpulse-ctl --snapshot | echo stress > /dev/qnxpulse"
   },
   "sla": {
     "title": "Bramka SLA Determinizmu",
@@ -206,6 +209,7 @@
     "showDiffBtn": "Podglad Diff",
     "hideDiffBtn": "Ukryj Diff",
     "downloadBtn": "Pobierz .build",
+    "exportSarifBtn": "Eksportuj SARIF 2.1.0",
     "diffTitle": "Podglad zmian Auto-Fix (Diff)",
     "diffNoChanges": "Plik build jest juz zgodny — automatyczne poprawki nie sa wymagane.",
     "autoFixedToast": "Zastosowano poprawki migracyjne QNX 8.0",

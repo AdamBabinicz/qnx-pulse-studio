@@ -48,6 +48,8 @@
     "memorySub": "sysram allocatable memory pool",
     "resmgr": "Resource Manager & Pulses",
     "resmgrSub": "/dev/qnxpulse & MsgSendPulse",
+    "resmgrReads": "reads",
+    "devctlCalls": "devctl()",
     "uptime": "Target Uptime",
     "cpuClock": "TSC Frequency",
     "pulseAvg": "Pulse Latency",
@@ -95,8 +97,9 @@
     "prioLabRunning": "Running PI Lab...",
     "resetBtn": "Reset Target Counters",
     "exportBtn": "Export Trace JSON",
+    "exportPerfettoBtn": "Export Perfetto Trace",
     "replayNotice": "Read-only in Offline Replay mode. Switch to Live Target to execute on QEMU.",
-    "devCommandHint": "Also controllable inside QNX shell via: echo stress > /dev/qnxpulse"
+    "devCommandHint": "Inside QNX shell: qnxpulse-ctl --snapshot | echo stress > /dev/qnxpulse"
   },
   "sla": {
     "title": "Determinism SLA Gate",
@@ -206,6 +209,7 @@
     "showDiffBtn": "Preview Diff",
     "hideDiffBtn": "Hide Diff",
     "downloadBtn": "Download .build",
+    "exportSarifBtn": "Export SARIF 2.1.0",
     "diffTitle": "Auto-Fix Diff Preview",
     "diffNoChanges": "Buildfile already conforms cleanly — no automatic edits needed.",
     "autoFixedToast": "Applied QNX 8.0 migration fixes",

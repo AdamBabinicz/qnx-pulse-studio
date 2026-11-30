@@ -261,6 +261,12 @@ export function MetricsOverview({
             {telemetry?.pulse && (
               <span>P99 {formatUs(telemetry.pulse.p99_us)}</span>
             )}
+            {telemetry && (
+              <span>
+                {telemetry.resmgr_reads} {dict.kpi.resmgrReads} ·{" "}
+                {telemetry.devctl_calls ?? 0} {dict.kpi.devctlCalls}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -319,7 +325,6 @@ export function MetricsOverview({
                     />
                   );
                 })}
-
                 {/* Bars */}
                 {history.map((val, idx) => {
                   const barSlot = plotW / Math.max(history.length, 1);
@@ -346,7 +351,6 @@ export function MetricsOverview({
                     />
                   );
                 })}
-
                 {/* Polyline trend */}
                 <polyline
                   fill="none"
@@ -360,7 +364,6 @@ export function MetricsOverview({
                       : "stroke-cyan-600 dark:stroke-cyan-400"
                   }
                 />
-
                 {/* Data points */}
                 {history.map((val, idx) => {
                   const cx =
@@ -778,7 +781,6 @@ export function MetricsOverview({
                   : finding.severity === "info"
                     ? "border-cyan-500/30 bg-cyan-500/5"
                     : "border-emerald-500/30 bg-emerald-500/5";
-
             const icon =
               finding.severity === "critical" ? (
                 <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />

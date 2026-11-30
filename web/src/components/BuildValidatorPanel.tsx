@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Download,
   FileCode2,
+  FileJson,
   GitCompareArrows,
   Info,
   Trash2,
@@ -16,6 +17,7 @@ import type { Dictionary } from "@/i18n";
 import {
   autoFixQnxBuild,
   BUILDFILE_PRESETS,
+  exportBuildSarif,
   interpolateTemplate,
   validateQnxBuild,
 } from "@/lib/buildValidator";
@@ -67,6 +69,22 @@ export function BuildValidatorPanel({ dict }: BuildValidatorPanelProps) {
     const a = document.createElement("a");
     a.href = url;
     a.download = "qnx8-system.build";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadSarif = () => {
+    if (!source.trim()) return;
+    const sarif = exportBuildSarif(source, "system.build", dict.rules);
+    const blob = new Blob([JSON.stringify(sarif, null, 2)], {
+      type: "application/sarif+json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "qnx8-build-report.sarif.json";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -187,6 +205,15 @@ export function BuildValidatorPanel({ dict }: BuildValidatorPanelProps) {
             >
               <Download className="h-3.5 w-3.5" />
               <span>{dict.validator.downloadBtn}</span>
+            </button>
+            <button
+              type="button"
+              disabled={!source.trim()}
+              onClick={handleDownloadSarif}
+              className="inline-flex items-center gap-1 rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-indigo-300"
+            >
+              <FileJson className="h-3.5 w-3.5" />
+              <span>{dict.validator.exportSarifBtn}</span>
             </button>
             <button
               type="button"
@@ -368,7 +395,6 @@ export function BuildValidatorPanel({ dict }: BuildValidatorPanelProps) {
                   copy.detail,
                   diag.params,
                 );
-
                 return (
                   <div
                     key={`${diag.ruleId}-${diag.line}-${idx}`}
@@ -388,13 +414,11 @@ export function BuildValidatorPanel({ dict }: BuildValidatorPanelProps) {
                             {diag.ruleId}
                           </span>
                         </div>
-
                         {diag.snippet && (
                           <pre className="mt-1.5 overflow-x-auto rounded bg-black/5 px-2 py-1 font-mono text-[11px] text-slate-800 dark:bg-black/30 dark:text-slate-200">
                             {diag.snippet}
                           </pre>
                         )}
-
                         <p className="mt-1.5 text-xs text-slate-700 dark:text-slate-300">
                           {detailText}
                         </p>

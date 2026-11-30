@@ -69,6 +69,10 @@ const slaAndCopilot = loadTsModule(
 const replaySamples = loadTsModule(
   path.join(webRoot, "src", "data", "replaySamples.ts"),
 );
+const qnxClient = loadTsModule(
+  path.join(webRoot, "src", "lib", "qnxClient.ts"),
+);
+
 const en = JSON.parse(
   fs.readFileSync(path.join(webRoot, "src", "i18n", "en.json"), "utf8"),
 );
@@ -142,6 +146,43 @@ test("Template interpolation replaces placeholders cleanly", () => {
   assert.equal(out, "Missing 3 brace(s)");
 });
 
+test("exportBuildSarif produces spec-compliant SARIF 2.1.0 output", () => {
+  const sarif = validator.exportBuildSarif(
+    validator.BUILDFILE_PRESETS.legacyBroken,
+    "qnx-vm/ifs.build",
+    en.rules,
+  );
+  assert.equal(sarif.version, "2.1.0");
+  assert.ok(sarif.$schema.includes("sarif-2.1.0"));
+  assert.equal(sarif.runs.length, 1);
+
+  const run = sarif.runs[0];
+  assert.ok(run.tool.driver.rules.length >= 4);
+  assert.ok(
+    run.results.some(
+      (r) =>
+        r.ruleId === "QNX8_LEGACY_IOPKT" &&
+        r.level === "error" &&
+        r.locations[0].physicalLocation.artifactLocation.uri ===
+          "qnx-vm/ifs.build" &&
+        r.locations[0].physicalLocation.region.startLine >= 1,
+    ),
+  );
+  assert.ok(
+    run.results.some(
+      (r) => r.ruleId === "QNX8_LEGACY_XBIN" && r.level === "warning",
+    ),
+  );
+
+  const validSarif = validator.exportBuildSarif(
+    validator.BUILDFILE_PRESETS.validQnx8,
+  );
+  assert.equal(
+    validSarif.runs[0].results.filter((r) => r.level === "error").length,
+    0,
+  );
+});
+
 test("Built-in QNX 8.0 sample traces load cleanly", () => {
   assert.equal(replaySamples.BUILTIN_REPLAY_PRESETS.length, 3);
   for (const preset of replaySamples.BUILTIN_REPLAY_PRESETS) {
@@ -149,6 +190,39 @@ test("Built-in QNX 8.0 sample traces load cleanly", () => {
     assert.ok((preset.envelope.telemetry.scheduler.rt_periods ?? 0) > 0);
     assert.ok(preset.envelope.telemetry.procs.length > 0);
   }
+});
+
+test("buildPerfettoTrace converts telemetry into Chrome/Perfetto traceEvents", () => {
+  const stressBase = replaySamples.BUILTIN_REPLAY_PRESETS.find(
+    (p) => p.id === "stress",
+  ).envelope.telemetry;
+  const telemetryWithDevctl = {
+    ...stressBase,
+    devctl_calls: 7,
+  };
+
+  const doc = qnxClient.buildPerfettoTrace(
+    telemetryWithDevctl,
+    "http://127.0.0.1:8080",
+  );
+  assert.equal(doc.displayTimeUnit, "ns");
+  assert.ok(Array.isArray(doc.traceEvents));
+  assert.ok(
+    doc.traceEvents.some((e) => e.ph === "M" && e.name === "process_name"),
+  );
+  assert.ok(
+    doc.traceEvents.some(
+      (e) => e.ph === "X" && e.cat === "qnx.ipc" && e.dur >= 1,
+    ),
+  );
+  assert.ok(
+    doc.traceEvents.some((e) => e.ph === "X" && e.cat === "qnx.pi_lab"),
+  );
+  const resmgrCounter = doc.traceEvents.find(
+    (e) => e.ph === "C" && e.name === "ResMgr /dev/qnxpulse I/O",
+  );
+  assert.ok(resmgrCounter);
+  assert.equal(resmgrCounter.args.devctl_calls, 7);
 });
 
 test("evaluateSlaGate passes baseline trace and fails fault-stall trace", () => {

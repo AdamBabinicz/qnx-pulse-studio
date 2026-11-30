@@ -3,8 +3,97 @@ import type {
   BuildDiagnostic,
   BuildDiffLine,
   BuildRuleId,
+  BuildSeverity,
   BuildValidationResult,
+  SarifLevel,
+  SarifLog,
+  SarifResult,
+  SarifRule,
 } from "../types/qnx";
+
+export interface BuildRuleCopy {
+  title: string;
+  detail: string;
+  suggestion: string;
+}
+
+const DEFAULT_RULE_COPY: Record<BuildRuleId, BuildRuleCopy> = {
+  QNX_UNMATCHED_CLOSE_BRACE: {
+    title: "Unexpected closing brace '}'",
+    detail: "Found '}' without a matching opening '{' block.",
+    suggestion:
+      "Remove the stray '}' or verify inline script block boundaries.",
+  },
+  QNX8_LEGACY_IOPKT: {
+    title: "Legacy QNX 7 networking stack (io-pkt / devnp-*)",
+    detail:
+      "QNX 8.0 removed io-pkt and devnp-* drivers in favor of the FreeBSD-based io-sock stack.",
+    suggestion:
+      "Replace with 'io-sock' and matching 'devs-*.so' / 'mods-*.so' drivers (e.g. devs-vtnet_pci.so).",
+  },
+  QNX8_LEGACY_XBIN: {
+    title: "Deprecated /system/xbin path (QNX 8.0.2+)",
+    detail:
+      "QNX SDP 8.0.2+ consolidated target binaries into /system/bin; /system/xbin may not exist.",
+    suggestion:
+      "Update references from /system/xbin to /system/bin and 'bin/<binary>'.",
+  },
+  QNX_PERM_WORLD_WRITABLE: {
+    title: "World-writable permission (777 / 666)",
+    detail:
+      "Any unprivileged process can overwrite this binary or script in the target image.",
+    suggestion:
+      "Restrict permissions to [perms=0755] for executables or [perms=0644] for data files.",
+  },
+  QNX_QEMU_E1000_HINT: {
+    title: "Intel e1000 NIC driver specified",
+    detail:
+      "Default QNX 8.0 mkqnximage QEMU scripts expect virtio-net (vtnet0 / devs-vtnet_pci.so).",
+    suggestion:
+      "If booting in QEMU with mkqnximage defaults, use devs-vtnet_pci.so and '-device virtio-net-pci'.",
+  },
+  QNX_UNCLOSED_OPEN_BRACE: {
+    title: "Unclosed buildfile block '{'",
+    detail:
+      "{count} opening brace(s) lack a closing '}'. mkifs will fail to parse the image.",
+    suggestion:
+      "Add matching '}' at the end of the .bootstrap, .script, or inline file block.",
+  },
+  QNX_MISSING_PROCNTO: {
+    title: "No procnto microkernel entry detected",
+    detail:
+      "Bootable IFS images require procnto (e.g. procnto-smp-instr) inside the .bootstrap block.",
+    suggestion:
+      "If this is a full IFS buildfile, add procnto-smp-instr to .bootstrap (ignore for partial snippets).",
+  },
+  QNX_MISSING_SCRIPT: {
+    title: "Missing [+script] startup section",
+    detail:
+      "Microkernel boots, but no startup script is defined to launch drivers or shell.",
+    suggestion:
+      "Add a '[+script] .script = { ... }' block with slogger2, serial driver, and shell.",
+  },
+  QNX_MISSING_SLOGGER2: {
+    title: "slogger2 daemon not started in boot script",
+    detail:
+      "QNX drivers, io-sock, and slog2f() telemetry rely on slogger2 for structured logging.",
+    suggestion:
+      "Start 'slogger2' early inside your [+script] block and include libslog2.so.",
+  },
+  QNX8_IOSOCK_NO_DRIVER: {
+    title: "io-sock launched without explicit network driver",
+    detail:
+      "Ensure matching devs-*.so or mods-*.so driver modules are included in the image.",
+    suggestion:
+      "Add e.g. 'io-sock -d vtnet_pci' and include 'lib/dll/devs-vtnet_pci.so'.",
+  },
+  QNX8_MODERN_NET_OK: {
+    title: "Modern QNX 8.0 io-sock stack detected",
+    detail: "Buildfile uses QNX 8.0 io-sock networking architecture.",
+    suggestion:
+      "Verify 'waitfor /dev/socket' before invoking ifconfig or starting network daemons.",
+  },
+};
 
 export const BUILDFILE_PRESETS = {
   validQnx8: `# QNX 8.0.0 x86_64 QEMU Target Buildfile
@@ -34,8 +123,7 @@ libc.so
 libslog2.so
 libsocket.so
 lib/dll/devs-vtnet_pci.so=lib/dll/devs-vtnet_pci.so
-[perms=0755] bin/qnx-pulse-agent=qnx-pulse-agent
-`,
+[perms=0755] bin/qnx-pulse-agent=qnx-pulse-agent`,
 
   legacyBroken: `# Legacy QNX 7.x Buildfile (Needs Migration to QNX 8.0)
 [virtual=x86_64,multiboot] .bootstrap = {
@@ -55,8 +143,7 @@ lib/dll/devnp-e1000.so=lib/dll/devnp-e1000.so
 [perms=0777] bin/startup-helper.sh={
 #!/bin/sh
 echo "unsafe world-writable script"
-}
-`,
+}`,
 
   minimalIfs: `# Minimal QNX 8.0 Embedded Boot Image
 [virtual=aarch64le,raw] .bootstrap = {
@@ -72,8 +159,7 @@ echo "unsafe world-writable script"
 }
 
 libc.so
-libslog2.so
-`,
+libslog2.so`,
 } as const;
 
 export function interpolateTemplate(
@@ -118,7 +204,6 @@ export function validateQnxBuild(content: string): BuildValidationResult {
     if (!noComment) {
       return;
     }
-
     activeLines.push({ line: lineNum, text: noComment });
 
     for (const ch of noComment) {
@@ -290,6 +375,7 @@ export function computeLineDiff(
   const dp: number[][] = Array.from({ length: m + 1 }, () =>
     new Array<number>(n + 1).fill(0),
   );
+
   for (let i = m - 1; i >= 0; i--) {
     for (let j = n - 1; j >= 0; j--) {
       if (a[i] === b[j]) {
@@ -324,7 +410,6 @@ export function computeLineDiff(
     diff.push({ type: "added", lineNum: j + 1, text: b[j] });
     j++;
   }
-
   return diff;
 }
 
@@ -424,6 +509,7 @@ export function autoFixQnxBuild(content: string): BuildAutoFixResult {
     outLines.push("libslog2.so");
     applied.add("QNX_MISSING_SLOGGER2");
   }
+
   if (/\bio-sock\b/i.test(interim) && !/\blibsocket\.so\b/i.test(interim)) {
     outLines.push("libsocket.so");
     applied.add("QNX8_LEGACY_IOPKT");
@@ -460,5 +546,73 @@ export function autoFixQnxBuild(content: string): BuildAutoFixResult {
     changed: fixedSource !== normalized,
     appliedRuleIds: Array.from(applied),
     diff: computeLineDiff(normalized, fixedSource),
+  };
+}
+
+function severityToSarifLevel(severity: BuildSeverity): SarifLevel {
+  if (severity === "error") return "error";
+  if (severity === "warning") return "warning";
+  return "note";
+}
+
+export function exportBuildSarif(
+  content: string,
+  artifactUri = "system.build",
+  ruleCopy?: Partial<Record<BuildRuleId, BuildRuleCopy>>,
+): SarifLog {
+  const validation = validateQnxBuild(content);
+  const rulesMap = new Map<BuildRuleId, SarifRule>();
+  const results: SarifResult[] = [];
+
+  for (const diag of validation.diagnostics) {
+    const copy = ruleCopy?.[diag.ruleId] ?? DEFAULT_RULE_COPY[diag.ruleId];
+    const level = severityToSarifLevel(diag.severity);
+    const detail = interpolateTemplate(copy.detail, diag.params);
+
+    if (!rulesMap.has(diag.ruleId)) {
+      rulesMap.set(diag.ruleId, {
+        id: diag.ruleId,
+        name: diag.ruleId,
+        shortDescription: { text: copy.title },
+        fullDescription: { text: copy.detail },
+        help: { text: copy.suggestion },
+        defaultConfiguration: { level },
+      });
+    }
+
+    results.push({
+      ruleId: diag.ruleId,
+      level,
+      message: { text: `${copy.title}: ${detail} (${copy.suggestion})` },
+      locations: [
+        {
+          physicalLocation: {
+            artifactLocation: { uri: artifactUri },
+            region: {
+              startLine: Math.max(1, diag.line),
+              ...(diag.snippet ? { snippet: { text: diag.snippet } } : {}),
+            },
+          },
+        },
+      ],
+    });
+  }
+
+  return {
+    $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+    version: "2.1.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: "QNX Pulse Studio .build Static Analyzer",
+            version: "1.0.0",
+            informationUri: "https://github.com/AdamBabinicz/qnx-pulse-studio",
+            rules: Array.from(rulesMap.values()),
+          },
+        },
+        results,
+      },
+    ],
   };
 }

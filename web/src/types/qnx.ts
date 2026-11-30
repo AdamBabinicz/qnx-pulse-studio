@@ -1,14 +1,11 @@
 export type ThemeMode = "light" | "dark";
-
 export type LocaleCode = "en" | "pl";
-
 export type ConnectionStatus =
   | "connecting"
   | "connected"
   | "offline"
   | "error"
   | "replay";
-
 export type DataSourceMode = "live" | "replay";
 
 export interface QnxProcEntry {
@@ -78,6 +75,7 @@ export interface QnxTelemetry {
     last_us: number;
   };
   resmgr_reads: number;
+  devctl_calls?: number;
   stress_active: boolean;
   stress_remaining_sec: number;
   stress_priority?: number;
@@ -205,4 +203,63 @@ export interface BuildAutoFixResult {
   changed: boolean;
   appliedRuleIds: BuildRuleId[];
   diff: BuildDiffLine[];
+}
+
+export interface PerfettoTraceEvent {
+  name: string;
+  cat: string;
+  ph: "X" | "i" | "C" | "M";
+  ts: number;
+  dur?: number;
+  pid: number;
+  tid: number;
+  s?: "g" | "p" | "t";
+  args?: Record<string, string | number | boolean>;
+}
+
+export interface PerfettoTraceDocument {
+  displayTimeUnit: "ns" | "ms";
+  traceEvents: PerfettoTraceEvent[];
+}
+
+export type SarifLevel = "error" | "warning" | "note";
+
+export interface SarifRule {
+  id: BuildRuleId;
+  name: string;
+  shortDescription: { text: string };
+  fullDescription: { text: string };
+  help: { text: string };
+  defaultConfiguration: { level: SarifLevel };
+}
+
+export interface SarifResult {
+  ruleId: BuildRuleId;
+  level: SarifLevel;
+  message: { text: string };
+  locations: Array<{
+    physicalLocation: {
+      artifactLocation: { uri: string };
+      region: {
+        startLine: number;
+        snippet?: { text: string };
+      };
+    };
+  }>;
+}
+
+export interface SarifLog {
+  $schema: string;
+  version: "2.1.0";
+  runs: Array<{
+    tool: {
+      driver: {
+        name: string;
+        version: string;
+        informationUri: string;
+        rules: SarifRule[];
+      };
+    };
+    results: SarifResult[];
+  }>;
 }

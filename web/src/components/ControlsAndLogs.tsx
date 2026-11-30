@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   CheckCircle2,
   Download,
@@ -11,7 +12,11 @@ import {
   Terminal,
 } from "lucide-react";
 import type { Dictionary } from "@/i18n";
-import { downloadTelemetryTrace, formatLogTime } from "@/lib/qnxClient";
+import {
+  downloadPerfettoTrace,
+  downloadTelemetryTrace,
+  formatLogTime,
+} from "@/lib/qnxClient";
 import type { QnxTelemetry } from "@/types/qnx";
 
 interface ControlsAndLogsProps {
@@ -191,17 +196,33 @@ export function ControlsAndLogs({
               </button>
             </div>
 
-            <button
-              type="button"
-              disabled={!telemetry}
-              onClick={() =>
-                telemetry && downloadTelemetryTrace(telemetry, targetUrl)
-              }
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <Download className="h-4 w-4" />
-              <span>{dict.controls.exportBtn}</span>
-            </button>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={!telemetry}
+                onClick={() =>
+                  telemetry && downloadTelemetryTrace(telemetry, targetUrl)
+                }
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{dict.controls.exportBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!telemetry}
+                onClick={() =>
+                  telemetry && downloadPerfettoTrace(telemetry, targetUrl)
+                }
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-500/30 bg-teal-500/10 px-3 py-2 text-xs font-semibold text-teal-800 transition-colors hover:bg-teal-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-teal-300"
+              >
+                <Activity className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {dict.controls.exportPerfettoBtn}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
 

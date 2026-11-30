@@ -6,13 +6,13 @@
 
 In this hands-on codelab, you will build, boot, instrument, and gate a complete **QNX 8.0** developer & AI-ready tooling stack:
 
-1. Cross-compile a multi-module native C target agent (`qnx-pulse-agent`) with `qcc` (`0` warnings under `-Wall -Wextra -O2`).
+1. Cross-compile a multi-module native C target agent (`qnx-pulse-agent`) and `devctl()` CLI (`qnxpulse-ctl`) with `qcc` (`0` warnings under `-Wall -Wextra -O2`).
 2. Expose a reentrant **QNX Resource Manager** (`/dev/qnxpulse`) with shell R/W controls and a binary `devctl()` ABI v1 (`pulse_devctl.h`).
 3. Measure exact IPC latency histograms (`P50`/`P99`/EWMA), asynchronous **QNX Pulses** (`MsgSendPulse`/`MsgReceivePulse`), `SCHED_FIFO` deadline misses, and **CPU%** per process (`DCMD_PROC_INFO`).
 4. Run a live **Kernel Priority Inversion A/B Lab** (`PTHREAD_PRIO_NONE` vs `PTHREAD_PRIO_INHERIT` pinned to CPU 0) and prove **`~15x` blocking speedup**.
-5. Close the **Measure -> Judge -> Fix** loop using the Next.js cockpit (**Pulse Copilot** + **`.build` Auto-Fix Diff**), the zero-dependency **SLA Gate CLI** (`scripts/qnx-sla-gate.mjs`), and the **MCP stdio server** (`mcp/qnx-pulse-mcp.mjs`).
+5. Close the **Measure -> Judge -> Fix** loop using the Next.js cockpit (**Pulse Copilot**, **Perfetto Trace JSON**, and **`.build` Auto-Fix Diff + SARIF 2.1.0**), the zero-dependency **SLA Gate CLI** (`scripts/qnx-sla-gate.mjs`), and the **MCP stdio server** (`mcp/qnx-pulse-mcp.mjs`).
 
-> **Zero-VM Quick Option (No QNX SDP / QEMU Installed):** You can still complete Steps 6-8 using **Offline Trace Replay** inside the web cockpit and `node scripts/qnx-sla-gate.mjs --file samples/qnx8-baseline.json`, using authentic traces captured from QEMU QNX 8.0.
+> **Zero-VM Quick Option (No QNX SDP / QEMU Installed):** You can still complete Steps 6-8 using **Offline Trace Replay** inside the web cockpit (automatically active on cloud deployments like Vercel) and `node scripts/qnx-sla-gate.mjs --file samples/qnx8-baseline.json`, using authentic traces captured from QEMU QNX 8.0.
 
 ---
 
@@ -37,7 +37,7 @@ qemu-system-x86_64 --version
 
 ---
 
-## Step 2: Understand the Native QNX 8.0 Agent (`qnx-agent/`)
+## Step 2: Understand the Native QNX 8.0 Agent & CLI (`qnx-agent/`)
 
 Inspect `qnx-agent/src/` to see how each QNX-specific subsystem works:
 
@@ -45,15 +45,16 @@ Inspect `qnx-agent/src/` to see how each QNX-specific subsystem works:
 | :----------------- | :------------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pulse_agent.h`    | `pthread_mutex_t`, shared telemetry contract                                                                        | Shared limits (`PULSE_HTTP_PORT 8080`, `PULSE_MAX_PROCS 64`) and synchronized reset/fault state.                                                           |
 | `pulse_stats.c/.h` | 225-bucket log histogram + EWMA ($\alpha=0.2$)                                                                      | Lock-free-friendly O(1) percentile (`P50`, `P99`) estimation and 10 ms period deadline miss tracker.                                                       |
-| `pulse_devctl.h`   | `_DCMD_MISC` `devctl()` ABI v1                                                                                      | Structured C ABI structs for `/dev/qnxpulse` client tools.                                                                                                 |
+| `pulse_devctl.h`   | `_DCMD_MISC` `devctl()` ABI v1                                                                                      | Structured C ABI structs (`pulse_snapshot_t`, `pulse_agent_config_t`) for `/dev/qnxpulse` client tools.                                                    |
+| `qnxpulse_ctl.c`   | `open("/dev/qnxpulse")`, `devctl(DCMD_PULSE_*)`                                                                     | Native QNX 8.0 CLI (`qnxpulse-ctl`) querying binary kernel snapshots (`288 B`), config limits, and stress/fault/reset actions.                             |
 | `ipc_bench.c`      | `ChannelCreate`, `MsgSend`, `MsgSendPulse`, `ThreadCtl(_NTO_TCTL_RUNMASK)`, `PTHREAD_PRIO_INHERIT`, `ClockCycles()` | Benchmarks synchronous IPC, async QNX Pulses, `SCHED_FIFO (20)` vs `SCHED_OTHER (9)` jitter/misses, and runs the 3-thread Priority Inversion Lab on CPU 0. |
-| `resmgr.c`         | `resmgr_attach`, per-open `pulse_dev_ocb_t`, `iofunc_devctl_default`                                                | Reentrant `/dev/qnxpulse` supporting concurrent `cat`, `echo stress`, and binary `devctl()` queries.                                                       |
+| `resmgr.c`         | `resmgr_attach`, per-open `pulse_dev_ocb_t`, `iofunc_devctl_default`                                                | Reentrant `/dev/qnxpulse` supporting concurrent `cat`, `echo stress`, and binary `devctl()` queries (tracking `resmgr_reads` and `devctl_calls`).          |
 | `proc_and_slog.c`  | `/proc/<pid>/as` (`DCMD_PROC_INFO`), `_syspage_ptr->num_cpu`, `slog2_register`                                      | Computes per-process `CPU %` from `utime + stime` nanosecond deltas and mirrors `slog2f()` events.                                                         |
 | `http_server.c`    | Bounded 4-worker POSIX socket pool (`-lsocket`)                                                                     | Serves `/api/telemetry`, `/api/stress`, `/api/fault`, `/api/prio-inv`, and `/api/reset` with optional `PULSE_API_TOKEN`.                                   |
 
 ---
 
-## Step 3: Cross-Compile the Agent & Rebuild the QNX 8.0 VM Image
+## Step 3: Cross-Compile the Agent, `qnxpulse-ctl` & Rebuild the QNX 8.0 VM Image
 
 From the repository root (`qnx-pulse-studio/`):
 
@@ -61,7 +62,7 @@ From the repository root (`qnx-pulse-studio/`):
 .\scripts\build-qnx-agent.ps1 -Clean -RebuildVm
 ```
 
-This sources `qnxsdp-env.bat`, compiles `qnx-agent/qnx-pulse-agent` (`~57 KB`, **0 warnings**), and rebuilds `qnx-vm/output/ifs.bin` + `disk-qemu.vmdk`.
+This sources `qnxsdp-env.bat`, compiles `qnx-agent/qnx-pulse-agent` (`~57 KB`) and `qnx-agent/qnxpulse-ctl` (**0 warnings** under `-Wall -Wextra`), and rebuilds `qnx-vm/output/ifs.bin` + `disk-qemu.vmdk`.
 
 > **Custom SDP or ARM64 Target:** Pass `-SdpPath "D:\qnx800\qnxsdp-env.bat"` or `-Arch aarch64le`.
 
@@ -79,21 +80,25 @@ Wait ~5-10 seconds until the serial console prints `Startup complete`. Leave **T
 
 ---
 
-## Step 5: Test `/dev/qnxpulse` and HTTP Telemetry
+## Step 5: Test `/dev/qnxpulse`, `qnxpulse-ctl`, and HTTP Telemetry
 
 ### 5A. Test inside the QNX Shell (Terminal 1)
 
-Press `Enter` in QEMU and inspect the Resource Manager directly:
+Press `Enter` in QEMU and query the Resource Manager via both standard POSIX text I/O and the native binary `devctl()` CLI:
 
 ```sh
 cat /dev/qnxpulse
+qnxpulse-ctl --snapshot
+qnxpulse-ctl --config --json
 pidin times | head -n 12
 ```
 
-Notice `resmgr_reads` increments on every read, and `pidin times` matches the nanosecond CPU times reported by `proc_and_slog.c`. You can also trigger load directly from QNX:
+Notice `resmgr_reads` and `devctl_calls` increment on each call, and `pidin times` matches the nanosecond CPU times reported by `proc_and_slog.c`. You can also trigger load directly from QNX via shell write or `devctl()`:
 
 ```sh
 echo stress > /dev/qnxpulse
+# or via binary devctl ABI v1:
+qnxpulse-ctl --stress 3
 ```
 
 ### 5B. Verify Host Port Forwarding (Terminal 2)
@@ -101,7 +106,7 @@ echo stress > /dev/qnxpulse
 Open a second PowerShell window (**Terminal 2**) and query the forwarded target port:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8080/api/telemetry | Select-Object agent_version, os_version, arch, uptime_sec, resmgr_reads
+Invoke-RestMethod http://127.0.0.1:8080/api/telemetry | Select-Object agent_version, os_version, arch, uptime_sec, resmgr_reads, devctl_calls
 ```
 
 ---
@@ -148,16 +153,17 @@ Open **`http://localhost:3000`**. Verify the top status shows **`Connected`** an
    ```
 4. In **Pulse Copilot Diagnostics**, click **Clear Fault Now** to close the _Measure -> Judge -> Fix_ loop and restore **`SLA PASS`**.
 
-### Experiment D: Process CPU% Inspector & Offline A/B Trace Comparison
+### Experiment D: Process CPU% Inspector, Perfetto Export & Offline A/B Comparison
 
 1. Switch to **Process Inspector** and sort by **`CPU %`** or **`CPU Time`**. Note that `pid 1 (procnto)` includes kernel idle thread time across active vCPUs.
-2. Switch the top-bar toggle to **Offline Replay**, select any of the 3 authentic QNX 8.0 captures (`Baseline Nominal`, `E3 Starvation + PI Lab`, `IPC 15ms Fault Stall`), or upload your own exported JSON trace to inspect deterministic deltas (`B - A`).
+2. Click **Export Perfetto Trace** in **Target Stress & Kernel Labs** and load the `.perfetto.json` file into **`https://ui.perfetto.dev`** to inspect multi-track IPC bursts, scheduler jitter, PI Lab A/B durations, `/dev/qnxpulse` counters, and `slog2` annotations.
+3. Switch the top-bar toggle to **Offline Replay**, select any of the 3 authentic QNX 8.0 captures (`Baseline Nominal`, `E3 Starvation + PI Lab`, `IPC 15ms Fault Stall`), or upload your own exported JSON trace to inspect deterministic deltas (`B - A`).
 
-### Experiment E: `.build` Static Auto-Fix & AI Assistant MCP Bridge
+### Experiment E: `.build` Static Auto-Fix, SARIF 2.1.0 & AI Assistant MCP Bridge
 
 1. Open **`.build` Validator**, click **Load Legacy / Broken** (contains QNX 7 `io-pkt`, `devnp-e1000.so`, `/system/xbin`, `[perms=0777]`, and missing `slogger2`).
-2. Click **Auto-Fix for QNX 8.0** and toggle **Preview Diff** to inspect every migration line-by-line as the score upgrades to **`100 / 100` (`valid: true`)**.
-3. Optionally connect VS Code Copilot / Claude Code / Gemini CLI to `mcp/qnx-pulse-mcp.mjs` (see [`mcp/README.md`](./mcp/README.md)) and ask your AI assistant to run `qnx_copilot_diagnose` or `qnx_run_prio_inversion_lab`.
+2. Click **Auto-Fix for QNX 8.0** and toggle **Preview Diff** to inspect every migration line-by-line as the score upgrades to **`100 / 100` (`valid: true`)**, or click **Export SARIF 2.1.0** for CI/IDE integration.
+3. Optionally connect VS Code Copilot / Claude Code / Gemini CLI to `mcp/qnx-pulse-mcp.mjs` (see [`mcp/README.md`](./mcp/README.md)) and ask your AI assistant to run `qnx_copilot_diagnose`, `qnx_export_perfetto`, or `qnx_run_prio_inversion_lab`.
 
 ---
 
@@ -166,7 +172,7 @@ Open **`http://localhost:3000`**. Verify the top status shows **`Connected`** an
 Run the full verification suite:
 
 ```powershell
-# 1. Web unit tests, ESLint, TypeScript & Next.js production build
+# 1. Web unit tests (14 tests), ESLint, TypeScript & Next.js production build
 Push-Location web; npm test; npm run lint; npx tsc --noEmit; npm run build; Pop-Location
 
 # 2. Offline SLA Gate CLI verification (PASS=0, FAIL=1)

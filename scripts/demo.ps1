@@ -25,12 +25,32 @@ try {
 
 if (-not $online) {
   Write-Host "[INFO] Live QNX target not detected on $base. Running Offline Real-Capture Showcase..." -ForegroundColor Yellow
+
   Write-Host "`n--- 1. Baseline QNX 8.0 Trace (SLA Gate) ---" -ForegroundColor Green
   node scripts\qnx-sla-gate.mjs --file samples\qnx8-baseline.json
+
   Write-Host "`n--- 2. IPC 15ms Fault Stall Trace (SLA Gate) ---" -ForegroundColor Red
   node scripts\qnx-sla-gate.mjs --file samples\qnx8-fault-stall.json
+
   Write-Host "`n--- 3. MCP Copilot Diagnosis (E3 Starvation + PI Lab) ---" -ForegroundColor Cyan
   '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"qnx_copilot_diagnose","arguments":{"sampleName":"stress"}}}' | node mcp\qnx-pulse-mcp.mjs
+
+  Write-Host "`n--- 4. MCP Perfetto Trace Export & SARIF 2.1.0 .build Auto-Fix ---" -ForegroundColor Cyan
+  $mcpBatch = @(
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"qnx_export_perfetto","arguments":{"sampleName":"stress"}}}',
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"qnx_validate_and_fix_build","arguments":{"content":"[virtual=x86_64] .bootstrap = {\n  procnto-smp-instr\n}\n[+script] .script = {\n  io-pkt-v6-hc -d e1000\n}\n[perms=0777] bin/app=/system/xbin/app","autoFix":true,"format":"sarif"}}}'
+  )
+  $mcpOut = $mcpBatch | node mcp\qnx-pulse-mcp.mjs
+  foreach ($line in $mcpOut) {
+    if (-not $line) { continue }
+    $resp = $line | ConvertFrom-Json
+    $payload = $resp.result.content[0].text | ConvertFrom-Json
+    if ($resp.id -eq 2) {
+      Write-Host ("  [MCP Perfetto] displayTimeUnit={0} | traceEvents={1} (ui.perfetto.dev ready)" -f $payload.displayTimeUnit, $payload.traceEvents.Count) -ForegroundColor Green
+    } elseif ($resp.id -eq 3) {
+      Write-Host ("  [MCP SARIF 2.1.0] Before results={0} -> After Auto-Fix results={1} (schema={2})" -f $payload.before.runs[0].results.Count, $payload.after.runs[0].results.Count, $payload.after.version) -ForegroundColor Green
+    }
+  }
   exit 0
 }
 
@@ -64,3 +84,5 @@ Invoke-RestMethod -Method Post -Uri "$base/api/fault?enabled=0" -Headers $header
 Invoke-RestMethod -Method Post -Uri "$base/api/reset" -Headers $headers | Out-Null
 Start-Sleep -Seconds 2
 node scripts\qnx-sla-gate.mjs --target $base
+$finalTel = Invoke-RestMethod -Uri "$base/api/telemetry" -Headers $headers
+Write-Host ("ResMgr /dev/qnxpulse: reads={0} devctl_calls={1}" -f $finalTel.resmgr_reads, $finalTel.devctl_calls) -ForegroundColor Cyan
