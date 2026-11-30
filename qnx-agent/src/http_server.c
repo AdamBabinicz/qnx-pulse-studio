@@ -1,14 +1,18 @@
 #include "pulse_agent.h"
 
 #include <arpa/inet.h>
+#include <ctype.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <pthread.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/select.h>
 #include <sys/slog2.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -16,12 +20,27 @@
 
 #define HTTP_JSON_CAP   32768
 #define HTTP_REQ_CAP    4096
+#define HTTP_WORKERS    4
+#define HTTP_QUEUE_SZ   32
 
 typedef struct {
     char  *buf;
     size_t cap;
     size_t len;
 } str_builder_t;
+
+typedef struct {
+    int             fds[HTTP_QUEUE_SZ];
+    size_t          head;
+    size_t          tail;
+    size_t          count;
+    pthread_mutex_t lock;
+    pthread_cond_t  not_empty;
+} http_queue_t;
+
+static http_queue_t    g_http_queue;
+static pthread_mutex_t g_proc_refresh_lock = PTHREAD_MUTEX_INITIALIZER;
+static const char     *g_api_token = NULL;
 
 static void sb_append(str_builder_t *sb, const char *fmt, ...) {
     if (sb->len >= sb->cap) {
@@ -106,7 +125,7 @@ static void send_http_response(int client_fd, int status_code, const char *statu
         "Content-Length: %zu\r\n"
         "Access-Control-Allow-Origin: *\r\n"
         "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
-        "Access-Control-Allow-Headers: Content-Type\r\n"
+        "Access-Control-Allow-Headers: Content-Type, X-Pulse-Token\r\n"
         "Cache-Control: no-store\r\n"
         "Connection: close\r\n\r\n",
         status_code, status_text, content_type, body_len
@@ -119,8 +138,14 @@ static void send_http_response(int client_fd, int status_code, const char *statu
     }
 }
 
-static void build_telemetry_json(str_builder_t *sb) {
+static void refresh_proc_safe(void) {
+    pthread_mutex_lock(&g_proc_refresh_lock);
     pulse_refresh_proc_info();
+    pthread_mutex_unlock(&g_proc_refresh_lock);
+}
+
+static void build_telemetry_json(str_builder_t *sb) {
+    refresh_proc_safe();
 
     pulse_telemetry_t snap;
     pthread_mutex_lock(&g_pulse.lock);
@@ -214,7 +239,6 @@ static void build_telemetry_json(str_builder_t *sb) {
     }
 
     sb_append(sb, "],\"slogs\":[");
-
     for (uint32_t i = 0; i < snap.slog_count && i < PULSE_MAX_SLOGS; i++) {
         char msg_esc[384];
         json_escape(snap.slogs[i].message, msg_esc, sizeof(msg_esc));
@@ -226,8 +250,152 @@ static void build_telemetry_json(str_builder_t *sb) {
             msg_esc
         );
     }
-
     sb_append(sb, "]}");
+}
+
+static const char *find_header_value(const char *headers, size_t headers_len, const char *name,
+                                     char *out_buf, size_t out_sz) {
+    size_t name_len = strlen(name);
+    const char *cur = headers;
+    const char *end = headers + headers_len;
+
+    while (cur < end) {
+        const char *nl = (const char *)memchr(cur, '\n', (size_t)(end - cur));
+        size_t line_len = nl ? (size_t)(nl - cur) : (size_t)(end - cur);
+        if (line_len > 0 && cur[line_len - 1U] == '\r') {
+            line_len--;
+        }
+        if (line_len > name_len + 1U &&
+            strncasecmp(cur, name, name_len) == 0 &&
+            cur[name_len] == ':') {
+            const char *val = cur + name_len + 1U;
+            const char *line_end = cur + line_len;
+            while (val < line_end && (*val == ' ' || *val == '\t')) {
+                val++;
+            }
+            size_t vlen = (size_t)(line_end - val);
+            if (vlen >= out_sz) {
+                vlen = out_sz - 1U;
+            }
+            memcpy(out_buf, val, vlen);
+            out_buf[vlen] = '\0';
+            return out_buf;
+        }
+        if (!nl) {
+            break;
+        }
+        cur = nl + 1;
+    }
+    return NULL;
+}
+
+static int parse_content_length(const char *headers, size_t headers_len, size_t *out_len) {
+    char val[32];
+    if (find_header_value(headers, headers_len, "Content-Length", val, sizeof(val)) == NULL) {
+        *out_len = 0;
+        return 0;
+    }
+    if (val[0] == '\0' || !isdigit((unsigned char)val[0])) {
+        return -1;
+    }
+    char *endptr = NULL;
+    unsigned long parsed = strtoul(val, &endptr, 10);
+    if (endptr == val || (*endptr != '\0' && !isspace((unsigned char)*endptr))) {
+        return -1;
+    }
+    *out_len = (size_t)parsed;
+    return 0;
+}
+
+static int read_http_request(int client_fd, char *req, size_t cap, size_t *out_header_len) {
+    size_t total = 0;
+    const char *hdr_end = NULL;
+    size_t sep_len = 4;
+
+    while (total + 1U < cap) {
+        ssize_t n = recv(client_fd, req + total, cap - 1U - total, 0);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return -1;
+        }
+        if (n == 0) {
+            break;
+        }
+        total += (size_t)n;
+        req[total] = '\0';
+
+        hdr_end = strstr(req, "\r\n\r\n");
+        if (hdr_end != NULL) {
+            sep_len = 4;
+            break;
+        }
+        hdr_end = strstr(req, "\n\n");
+        if (hdr_end != NULL) {
+            sep_len = 2;
+            break;
+        }
+    }
+
+    if (hdr_end == NULL) {
+        return (total + 1U >= cap) ? -431 : -400;
+    }
+
+    size_t header_len = (size_t)(hdr_end - req) + sep_len;
+    size_t content_len = 0;
+    if (parse_content_length(req, header_len, &content_len) != 0) {
+        return -400;
+    }
+    if (header_len + content_len >= cap) {
+        return -413;
+    }
+
+    while (total < header_len + content_len) {
+        ssize_t n = recv(client_fd, req + total, (header_len + content_len) - total, 0);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return -408;
+        }
+        if (n == 0) {
+            return -400;
+        }
+        total += (size_t)n;
+    }
+    req[total] = '\0';
+
+    *out_header_len = header_len;
+    return 0;
+}
+
+static bool is_authorized_mutation(const char *headers, size_t headers_len, const char *query) {
+    if (g_api_token == NULL || g_api_token[0] == '\0') {
+        return true;
+    }
+
+    char hdr_tok[128];
+    if (find_header_value(headers, headers_len, "X-Pulse-Token", hdr_tok, sizeof(hdr_tok)) != NULL) {
+        if (strcmp(hdr_tok, g_api_token) == 0) {
+            return true;
+        }
+    }
+
+    if (query != NULL) {
+        const char *qtok = strstr(query, "token=");
+        if (qtok != NULL) {
+            qtok += 6;
+            const char *amp = strchr(qtok, '&');
+            size_t qlen = amp ? (size_t)(amp - qtok) : strlen(qtok);
+            size_t tlen = strlen(g_api_token);
+            if (qlen == tlen && strncmp(qtok, g_api_token, tlen) == 0) {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 static void handle_client(int client_fd, char *json_buf) {
@@ -235,13 +403,24 @@ static void handle_client(int client_fd, char *json_buf) {
     tv.tv_sec = 2;
     tv.tv_usec = 0;
     setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 
     char req[HTTP_REQ_CAP];
-    ssize_t n = recv(client_fd, req, sizeof(req) - 1U, 0);
-    if (n <= 0) {
+    size_t header_len = 0;
+    int rrc = read_http_request(client_fd, req, sizeof(req), &header_len);
+    if (rrc < 0) {
+        if (rrc == -413) {
+            const char *msg = "{\"error\":\"payload_too_large\"}";
+            send_http_response(client_fd, 413, "Payload Too Large", "application/json", msg, strlen(msg));
+        } else if (rrc == -408) {
+            const char *msg = "{\"error\":\"request_timeout\"}";
+            send_http_response(client_fd, 408, "Request Timeout", "application/json", msg, strlen(msg));
+        } else if (rrc != -1) {
+            const char *msg = "{\"error\":\"bad_request\"}";
+            send_http_response(client_fd, 400, "Bad Request", "application/json", msg, strlen(msg));
+        }
         return;
     }
-    req[n] = '\0';
 
     char method[16] = {0};
     char path[256] = {0};
@@ -261,15 +440,10 @@ static void handle_client(int client_fd, char *json_buf) {
         *query++ = '\0';
     }
 
-    const char *body_ptr = strstr(req, "\r\n\r\n");
-    if (body_ptr != NULL) {
-        body_ptr += 4;
-    } else {
-        body_ptr = "";
-    }
+    const char *body_ptr = req + header_len;
 
     if (strcmp(method, "GET") == 0 && strcmp(path, "/api/health") == 0) {
-        pulse_refresh_proc_info();
+        refresh_proc_safe();
         pthread_mutex_lock(&g_pulse.lock);
         char os_esc[96], arch_esc[96], host_esc[160];
         json_escape(g_pulse.telemetry.os_version, os_esc, sizeof(os_esc));
@@ -282,9 +456,10 @@ static void handle_client(int client_fd, char *json_buf) {
             json_buf, HTTP_JSON_CAP,
             "{\"status\":\"ok\",\"agent\":\"qnx-pulse-agent\",\"version\":\"%s\","
             "\"os\":\"%s\",\"arch\":\"%s\",\"hostname\":\"%s\","
-            "\"dev_path\":\"%s\",\"uptime_sec\":%llu}",
+            "\"dev_path\":\"%s\",\"uptime_sec\":%llu,\"auth_required\":%s}",
             PULSE_AGENT_VERSION, os_esc, arch_esc, host_esc,
-            PULSE_DEV_PATH, (unsigned long long)up
+            PULSE_DEV_PATH, (unsigned long long)up,
+            (g_api_token != NULL && g_api_token[0] != '\0') ? "true" : "false"
         );
         send_http_response(client_fd, 200, "OK", "application/json", json_buf, (size_t)len);
         return;
@@ -298,12 +473,27 @@ static void handle_client(int client_fd, char *json_buf) {
     }
 
     if (strcmp(method, "POST") == 0 && strcmp(path, "/api/stress") == 0) {
+        if (!is_authorized_mutation(req, header_len, query)) {
+            const char *unauth = "{\"error\":\"unauthorized\"}";
+            send_http_response(client_fd, 401, "Unauthorized", "application/json", unauth, strlen(unauth));
+            return;
+        }
         uint32_t sec = 10;
         if (query != NULL) {
             const char *p = strstr(query, "sec=");
             if (p != NULL) {
                 int v = atoi(p + 4);
                 if (v > 0) sec = (uint32_t)v;
+            }
+        } else if (body_ptr[0] != '\0') {
+            const char *p = strstr(body_ptr, "sec");
+            if (p == NULL) p = strstr(body_ptr, "duration");
+            if (p != NULL) {
+                while (*p && !isdigit((unsigned char)*p)) p++;
+                if (isdigit((unsigned char)*p)) {
+                    int v = atoi(p);
+                    if (v > 0) sec = (uint32_t)v;
+                }
             }
         }
         pulse_trigger_stress(sec);
@@ -317,7 +507,15 @@ static void handle_client(int client_fd, char *json_buf) {
     }
 
     if (strcmp(method, "POST") == 0 && strcmp(path, "/api/fault") == 0) {
+        if (!is_authorized_mutation(req, header_len, query)) {
+            const char *unauth = "{\"error\":\"unauthorized\"}";
+            send_http_response(client_fd, 401, "Unauthorized", "application/json", unauth, strlen(unauth));
+            return;
+        }
+        pthread_mutex_lock(&g_pulse.lock);
         bool target_state = !g_pulse.fault_injected;
+        pthread_mutex_unlock(&g_pulse.lock);
+
         if (query != NULL) {
             if (strstr(query, "enabled=1") != NULL || strstr(query, "enabled=true") != NULL) {
                 target_state = true;
@@ -329,7 +527,6 @@ static void handle_client(int client_fd, char *json_buf) {
         } else if (strstr(body_ptr, "false") != NULL) {
             target_state = false;
         }
-
         pulse_set_fault(target_state);
         int len = snprintf(
             json_buf, HTTP_JSON_CAP,
@@ -350,19 +547,49 @@ static void handle_client(int client_fd, char *json_buf) {
     send_http_response(client_fd, 404, "Not Found", "application/json", not_found, strlen(not_found));
 }
 
+static void *http_worker_thread(void *arg) {
+    (void)arg;
+    char *json_buf = (char *)malloc(HTTP_JSON_CAP);
+    if (json_buf == NULL) {
+        pulse_log(SLOG2_ERROR, "HTTP worker failed to allocate JSON buffer");
+        return NULL;
+    }
+
+    while (1) {
+        pthread_mutex_lock(&g_http_queue.lock);
+        while (g_http_queue.count == 0 && g_pulse.running) {
+            pthread_cond_wait(&g_http_queue.not_empty, &g_http_queue.lock);
+        }
+        if (g_http_queue.count == 0 && !g_pulse.running) {
+            pthread_mutex_unlock(&g_http_queue.lock);
+            break;
+        }
+        int client_fd = g_http_queue.fds[g_http_queue.head];
+        g_http_queue.head = (g_http_queue.head + 1U) % HTTP_QUEUE_SZ;
+        g_http_queue.count--;
+        pthread_mutex_unlock(&g_http_queue.lock);
+
+        handle_client(client_fd, json_buf);
+        close(client_fd);
+    }
+
+    free(json_buf);
+    return NULL;
+}
+
 int pulse_http_run(uint16_t port) {
     signal(SIGPIPE, SIG_IGN);
 
-    char *json_buf = (char *)malloc(HTTP_JSON_CAP);
-    if (json_buf == NULL) {
-        pulse_log(SLOG2_ERROR, "Failed to allocate HTTP JSON buffer");
-        return -1;
-    }
+    g_api_token = getenv("PULSE_API_TOKEN");
+    const char *bind_env = getenv("PULSE_BIND_ADDR");
+
+    memset(&g_http_queue, 0, sizeof(g_http_queue));
+    pthread_mutex_init(&g_http_queue.lock, NULL);
+    pthread_cond_init(&g_http_queue.not_empty, NULL);
 
     int srv_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (srv_fd == -1) {
         pulse_log(SLOG2_ERROR, "socket() failed: %s", strerror(errno));
-        free(json_buf);
         return -1;
     }
 
@@ -372,29 +599,62 @@ int pulse_http_run(uint16_t port) {
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons(port);
+    if (bind_env != NULL && bind_env[0] != '\0') {
+        if (inet_pton(AF_INET, bind_env, &addr.sin_addr) != 1) {
+            pulse_log(SLOG2_WARNING, "Invalid PULSE_BIND_ADDR '%s', falling back to 0.0.0.0", bind_env);
+            addr.sin_addr.s_addr = htonl(INADDR_ANY);
+        }
+    } else {
+        addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    }
 
     if (bind(srv_fd, (struct sockaddr *)&addr, sizeof(addr)) == -1) {
         pulse_log(SLOG2_ERROR, "bind(:%u) failed: %s", (unsigned)port, strerror(errno));
         close(srv_fd);
-        free(json_buf);
         return -1;
     }
 
-    if (listen(srv_fd, 16) == -1) {
+    if (listen(srv_fd, 32) == -1) {
         pulse_log(SLOG2_ERROR, "listen(:%u) failed: %s", (unsigned)port, strerror(errno));
         close(srv_fd);
-        free(json_buf);
         return -1;
     }
 
-    pulse_log(SLOG2_INFO, "HTTP telemetry server listening on 0.0.0.0:%u", (unsigned)port);
-    printf("[qnx-pulse-agent] HTTP API ready on port %u | Resource Manager at %s\n",
-           (unsigned)port, PULSE_DEV_PATH);
+    pthread_t workers[HTTP_WORKERS];
+    int started = 0;
+    for (int i = 0; i < HTTP_WORKERS; i++) {
+        if (pthread_create(&workers[started], NULL, http_worker_thread, NULL) == 0) {
+            started++;
+        }
+    }
+    if (started == 0) {
+        pulse_log(SLOG2_ERROR, "Failed to spawn HTTP worker threads");
+        close(srv_fd);
+        return -1;
+    }
+
+    char bind_str[INET_ADDRSTRLEN] = "0.0.0.0";
+    inet_ntop(AF_INET, &addr.sin_addr, bind_str, sizeof(bind_str));
+    pulse_log(SLOG2_INFO, "HTTP telemetry server listening on %s:%u (%d workers)",
+              bind_str, (unsigned)port, started);
+    printf("[qnx-pulse-agent] HTTP API ready on %s:%u (%d workers) | Resource Manager at %s\n",
+           bind_str, (unsigned)port, started, PULSE_DEV_PATH);
     fflush(stdout);
 
     while (g_pulse.running) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(srv_fd, &rfds);
+        struct timeval sel_tv;
+        sel_tv.tv_sec = 0;
+        sel_tv.tv_usec = 500000;
+
+        int sret = select(srv_fd + 1, &rfds, NULL, NULL, &sel_tv);
+        if (sret <= 0) {
+            continue;
+        }
+
         struct sockaddr_in cli_addr;
         socklen_t cli_len = sizeof(cli_addr);
         int cli_fd = accept(srv_fd, (struct sockaddr *)&cli_addr, &cli_len);
@@ -405,11 +665,32 @@ int pulse_http_run(uint16_t port) {
             usleep(50000);
             continue;
         }
-        handle_client(cli_fd, json_buf);
-        close(cli_fd);
+
+        pthread_mutex_lock(&g_http_queue.lock);
+        if (g_http_queue.count < HTTP_QUEUE_SZ) {
+            g_http_queue.fds[g_http_queue.tail] = cli_fd;
+            g_http_queue.tail = (g_http_queue.tail + 1U) % HTTP_QUEUE_SZ;
+            g_http_queue.count++;
+            pthread_cond_signal(&g_http_queue.not_empty);
+            pthread_mutex_unlock(&g_http_queue.lock);
+        } else {
+            pthread_mutex_unlock(&g_http_queue.lock);
+            const char *busy = "{\"error\":\"server_busy\"}";
+            send_http_response(cli_fd, 503, "Service Unavailable", "application/json", busy, strlen(busy));
+            close(cli_fd);
+        }
+    }
+
+    pthread_mutex_lock(&g_http_queue.lock);
+    pthread_cond_broadcast(&g_http_queue.not_empty);
+    pthread_mutex_unlock(&g_http_queue.lock);
+
+    for (int i = 0; i < started; i++) {
+        pthread_join(workers[i], NULL);
     }
 
     close(srv_fd);
-    free(json_buf);
+    pthread_cond_destroy(&g_http_queue.not_empty);
+    pthread_mutex_destroy(&g_http_queue.lock);
     return 0;
 }
