@@ -17,7 +17,7 @@ TARGET  = qnx-pulse-agent
 
 all: $(TARGET)
 
-$(TARGET): $(SRCS) src/pulse_agent.h
+$(TARGET): $(SRCS) src/pulse_agent.h src/pulse_devctl.h
 	$(CC) $(CFLAGS) $(SRCS) -o $(TARGET) $(LDFLAGS)
 
 aarch64:
