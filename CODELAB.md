@@ -2,17 +2,17 @@
 
 **Estimated time:** 25-35 minutes
 **Target OS:** QNX Neutrino RTOS 8.0 (`x86_64`)
-**Host OS:** Windows 11 with QNX SDP 8.0, QEMU, VS Code, and Node.js 20+ (or **Zero-VM Offline Replay** anywhere)
+**Host OS:** Windows 11 with QNX SDP 8.0, QEMU, VS Code, and Node.js 20+ (or **Zero-VM Offline Replay** anywhere at **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)**)
 
 In this hands-on codelab, you will build, boot, instrument, and gate a complete **QNX 8.0** developer & AI-ready tooling stack:
 
 1. Cross-compile a multi-module native C target agent (`qnx-pulse-agent`) and `devctl()` CLI (`qnxpulse-ctl`) with `qcc` (`0` warnings under `-Wall -Wextra -O2`).
 2. Expose a reentrant **QNX Resource Manager** (`/dev/qnxpulse`) with shell R/W controls and a binary `devctl()` ABI v1 (`pulse_devctl.h`).
 3. Measure exact IPC latency histograms (`P50`/`P99`/EWMA), asynchronous **QNX Pulses** (`MsgSendPulse`/`MsgReceivePulse`), `SCHED_FIFO` deadline misses, and **CPU%** per process (`DCMD_PROC_INFO`).
-4. Run a live **Kernel Priority Inversion A/B Lab** (`PTHREAD_PRIO_NONE` vs `PTHREAD_PRIO_INHERIT` pinned to CPU 0) and prove **`~15x` blocking speedup**.
-5. Close the **Measure -> Judge -> Fix** loop using the Next.js cockpit (**Pulse Copilot**, **Perfetto Trace JSON**, and **`.build` Auto-Fix Diff + SARIF 2.1.0**), the zero-dependency **SLA Gate CLI** (`scripts/qnx-sla-gate.mjs`), and the **MCP stdio server** (`mcp/qnx-pulse-mcp.mjs`).
+4. Run a live **Kernel Priority Inversion A/B Lab** (`PTHREAD_PRIO_NONE` vs `PTHREAD_PRIO_INHERIT` pinned to CPU 0) and prove **`~14x–15.81x` blocking speedup**.
+5. Close the **Measure -> Judge -> Fix** loop using the Next.js cockpit (**Pulse Copilot**, **Perfetto Trace JSON**, and **`.build` Auto-Fix Diff + SARIF 2.1.0**), the zero-dependency **SLA Gate CLI** (`scripts/qnx-sla-gate.mjs`), and the **9-tool MCP stdio server** (`mcp/qnx-pulse-mcp.mjs`).
 
-> **Zero-VM Quick Option (No QNX SDP / QEMU Installed):** You can still complete Steps 6-8 using **Offline Trace Replay** inside the web cockpit (automatically active on cloud deployments like Vercel) and `node scripts/qnx-sla-gate.mjs --file samples/qnx8-baseline.json`, using authentic traces captured from QEMU QNX 8.0.
+> **Zero-VM Quick Option (No QNX SDP / QEMU Installed):** Open **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)** and click **`Run Guided Tour (4 steps)`** in the Offline Replay banner, or run `node scripts/qnx-sla-gate.mjs --file samples/qnx8-baseline.json` locally using authentic traces captured from QEMU QNX 8.0 (Steps 6–8).
 
 ---
 
@@ -31,6 +31,14 @@ Verify Node.js and QEMU in PowerShell:
 node -v
 npm -v
 qemu-system-x86_64 --version
+```
+
+**Expected Output:**
+
+```text
+v20.x.x (or newer)
+10.x.x
+QEMU emulator version 11.1.0
 ```
 
 > **Windows PowerShell 5.1 Tip:** PowerShell 5.1 does not support `&&` (use `;`) and does not retain `.bat` environment variables. `scripts/build-qnx-agent.ps1` therefore runs `qnxsdp-env.bat`, `make`, and `mkqnximage` inside a single `cmd.exe` session.
@@ -62,7 +70,13 @@ From the repository root (`qnx-pulse-studio/`):
 .\scripts\build-qnx-agent.ps1 -Clean -RebuildVm
 ```
 
-This sources `qnxsdp-env.bat`, compiles `qnx-agent/qnx-pulse-agent` (`~57 KB`) and `qnx-agent/qnxpulse-ctl` (**0 warnings** under `-Wall -Wextra`), and rebuilds `qnx-vm/output/ifs.bin` + `disk-qemu.vmdk`.
+**Expected Output:**
+
+```text
+qcc -Vgcc_ntox86_64 -std=gnu11 -Wall -Wextra -O2 ... -> qnx-pulse-agent (57,480 bytes, 0 warnings)
+qcc -Vgcc_ntox86_64 -std=gnu11 -Wall -Wextra -O2 ... -> qnxpulse-ctl (0 warnings)
+mkqnximage ... -> qnx-vm/output/ifs.bin & disk-qemu.vmdk rebuilt cleanly
+```
 
 > **Custom SDP or ARM64 Target:** Pass `-SdpPath "D:\qnx800\qnxsdp-env.bat"` or `-Arch aarch64le`.
 
@@ -74,6 +88,14 @@ Launch QEMU with QNX 8.0 (`-kernel ifs.bin`, `-cpu max`, `devb-eide` disk, `virt
 
 ```powershell
 .\scripts\start-qnx-vm.ps1
+```
+
+**Expected Output (Serial Console in Terminal 1):**
+
+```text
+QNX Neutrino 8.0.0 (x86pc x86_64)
+[qnx-pulse-agent] Registered /dev/qnxpulse and HTTP :8080 (4 workers)
+Startup complete
 ```
 
 Wait ~5-10 seconds until the serial console prints `Startup complete`. Leave **Terminal 1** open as your interactive QNX shell.
@@ -93,6 +115,14 @@ qnxpulse-ctl --config --json
 pidin times | head -n 12
 ```
 
+**Expected Output (on QEMU QNX 8.0):**
+
+```text
+qnxpulse-ctl --snapshot
+  ABI v1 (288 B) | OS: QNX 8.0.0 x86_64 | samples=928
+  IPC avg=44.58 us | p99=352.00 us | devctl_calls=1
+```
+
 Notice `resmgr_reads` and `devctl_calls` increment on each call, and `pidin times` matches the nanosecond CPU times reported by `proc_and_slog.c`. You can also trigger load directly from QNX via shell write or `devctl()`:
 
 ```sh
@@ -109,6 +139,14 @@ Open a second PowerShell window (**Terminal 2**) and query the forwarded target 
 Invoke-RestMethod http://127.0.0.1:8080/api/telemetry | Select-Object agent_version, os_version, arch, uptime_sec, resmgr_reads, devctl_calls
 ```
 
+**Expected Output:**
+
+```text
+agent_version os_version arch   uptime_sec resmgr_reads devctl_calls
+------------- ---------- ----   ---------- ------------ ------------
+1.x           8.0.0      x86_64         42            1            1
+```
+
 ---
 
 ## Step 6: Launch the Host Cockpit (Terminal 2)
@@ -119,7 +157,12 @@ npm install
 npm run dev
 ```
 
-Open **`http://localhost:3000`**. Verify the top status shows **`Connected`** and the **Determinism SLA Gate** pill reads **`SLA PASS`**.
+Open **`http://localhost:3000`** (or **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)** for instant Zero-VM Offline Replay).
+
+**What You Should See on Screen:**
+
+- **Live Mode (`localhost:3000`):** Top status pill reads **`Connected`** (`1s` polling) and **Determinism SLA Gate** displays **`SLA PASS (4/4)`**.
+- **Cloud Zero-VM Mode (`qnxpulse.vercel.app`):** Top status pill automatically shows **`Offline Replay`**, an onboarding banner explains that authentic QNX 8.0 captures are loaded (`E3 Starvation + PI Lab`), and you can click **`Run Guided Tour (4 steps)`** or **`Load Baseline -> PASS`**.
 
 > **Boot Warmup Tip:** During OS boot under Windows QEMU TCG (`-Accel tcg`), host 15.6 ms timer ticks can cause 1-2 initial wakeup spikes. Click **Reset Target Counters** once the VM is idle to establish a clean baseline (`0` RT misses).
 
@@ -131,39 +174,64 @@ Open **`http://localhost:3000`**. Verify the top status shows **`Connected`** an
 
 1. Click **Reset Target Counters** to start from `0` misses.
 2. In **Target Stress & Kernel Labs**, select **`Prio 10 (Starvation E3)`** and click **Run 10s CPU Stress**.
-3. Wait ~5-8 seconds and watch **Real-Time Scheduler Determinism**:
-   - **`SCHED_FIFO` (Priority 20)** stays at **`0` deadline misses** (`~2-7 ms` max jitter).
-   - **`SCHED_OTHER` (Priority 9)** suffers hundreds of misses (`350+`) and stalls up to **`3.5+ seconds`** because the `SCHED_RR prio 10` worker sits cleanly above priority 9 and below priority 20.
+3. Wait ~5-8 seconds and watch **Real-Time Scheduler Determinism**.
+
+**Expected Result:**
+
+- **`SCHED_FIFO` (Priority 20)** stays at **`0 / 602` deadline misses** (`~2-7 ms` max jitter).
+- **`SCHED_OTHER` (Priority 9)** suffers **`354 / 602` missed deadlines** and stalls up to **`3.54 s`** (`359 / 826` in the captured `qnx8-stress.json` trace) because the `SCHED_RR prio 10` worker sits cleanly above priority 9 and below priority 20.
 
 ### Experiment B: Native Kernel Priority Inversion A/B Lab
 
 1. Click **Run PI A/B Lab (~200ms)**.
-2. Inspect the **Priority Inversion Lab (QNX Kernel)** card:
-   - **`PTHREAD_PRIO_NONE` (OFF):** High (`prio 22`) waits `~150 ms` while Medium (`prio 15`) preempts Low (`prio 10`) on CPU 0.
-   - **`PTHREAD_PRIO_INHERIT` (ON):** QNX temporarily boosts Low to priority `22`, completing in **`~9.5-11 ms`** — a measured **`~14x-16x` speedup**.
+2. Inspect the **Priority Inversion Lab (QNX Kernel)** card.
+
+**Expected Result:**
+
+- **`PTHREAD_PRIO_NONE` (OFF):** High (`prio 22`) waits **`150.46–151.26 ms`** while Medium (`prio 15`) preempts Low (`prio 10`) on CPU 0.
+- **`PTHREAD_PRIO_INHERIT` (ON):** QNX temporarily boosts Low to priority `22`, completing in **`9.51–10.81 ms`** — a measured **`13.99x–15.81x` speedup**.
 
 ### Experiment C: Fault Injection, Automated SLA Failure & Pulse Copilot Remediation
 
-1. Click **Inject IPC Fault** (or press `Fault`).
-2. Observe **IPC Latency** P99 spike to **`~17.7 ms`** (`EWMA ~3.9 ms`) while median P50 remains `~26 us`.
-3. Look at the **Determinism SLA Gate** turn **`SLA FAIL`**, and test the same check from CLI:
+1. Click **Inject IPC Fault** (or load the **`IPC 15ms Fault Stall`** preset in Offline Replay).
+2. Observe **IPC Latency** P99 spike to **`17,746.9 us` (`~17.75 ms`)** (`EWMA = 3,948.1 us`) while median P50 stays nominal.
+3. Verify the same gate from CLI:
    ```powershell
    node scripts\qnx-sla-gate.mjs --target http://127.0.0.1:8080
-   # Exits with code 1 (FAIL)
    ```
-4. In **Pulse Copilot Diagnostics**, click **Clear Fault Now** to close the _Measure -> Judge -> Fix_ loop and restore **`SLA PASS`**.
+4. In **Pulse Copilot Diagnostics**, review the `IPC Handler Stall Detected` finding and click **Clear Fault Now** to close the _Measure -> Judge -> Fix_ loop and restore **`SLA PASS (4/4)`**.
+
+**Expected CLI Output (during Fault):**
+
+```text
+[QNX SLA GATE] FAIL (2/4) - QNX 8.0.0 (x86pc)
+  [FAIL] IPC P99 Latency (us): actual=17746.899us limit=500us
+  [FAIL] IPC EWMA Latency (us): actual=3948.127us limit=250us
+  [PASS] SCHED_FIFO Miss Ratio (%): actual=0% limit=1%
+  [PASS] SCHED_FIFO Max Jitter (us): actual=7372.388us limit=10000us
+```
 
 ### Experiment D: Process CPU% Inspector, Perfetto Export & Offline A/B Comparison
 
 1. Switch to **Process Inspector** and sort by **`CPU %`** or **`CPU Time`**. Note that `pid 1 (procnto)` includes kernel idle thread time across active vCPUs.
-2. Click **Export Perfetto Trace** in **Target Stress & Kernel Labs** and load the `.perfetto.json` file into **`https://ui.perfetto.dev`** to inspect multi-track IPC bursts, scheduler jitter, PI Lab A/B durations, `/dev/qnxpulse` counters, and `slog2` annotations.
-3. Switch the top-bar toggle to **Offline Replay**, select any of the 3 authentic QNX 8.0 captures (`Baseline Nominal`, `E3 Starvation + PI Lab`, `IPC 15ms Fault Stall`), or upload your own exported JSON trace to inspect deterministic deltas (`B - A`).
+2. Click **Export Perfetto Trace** in **Target Stress & Kernel Labs** and load the `.perfetto.json` file into **`https://ui.perfetto.dev`**.
+
+**Expected Artifact:**
+
+- Valid Chrome/Perfetto Trace JSON (`displayTimeUnit: "ns"`, `~38` multi-track `traceEvents` covering `qnx.ipc`, `qnx.pi_lab`, `MsgSendPulse`, `/dev/qnxpulse` `devctl_calls`, and `slog2`).
+
+3. Switch to **Offline Replay** (or inspect **A/B Trace Comparison**) to compare `Baseline Nominal` (A) vs `E3 Starvation + PI Lab` (B) or upload custom captured JSON files.
 
 ### Experiment E: `.build` Static Auto-Fix, SARIF 2.1.0 & AI Assistant MCP Bridge
 
 1. Open **`.build` Validator**, click **Load Legacy / Broken** (contains QNX 7 `io-pkt`, `devnp-e1000.so`, `/system/xbin`, `[perms=0777]`, and missing `slogger2`).
-2. Click **Auto-Fix for QNX 8.0** and toggle **Preview Diff** to inspect every migration line-by-line as the score upgrades to **`100 / 100` (`valid: true`)**, or click **Export SARIF 2.1.0** for CI/IDE integration.
-3. Optionally connect VS Code Copilot / Claude Code / Gemini CLI to `mcp/qnx-pulse-mcp.mjs` (see [`mcp/README.md`](./mcp/README.md)) and ask your AI assistant to run `qnx_copilot_diagnose`, `qnx_export_perfetto`, or `qnx_run_prio_inversion_lab`.
+2. Click **Auto-Fix for QNX 8.0** and toggle **Preview Diff**.
+3. Click **Export SARIF 2.1.0** to download a GitHub Code Scanning–compatible SARIF report (`version: "2.1.0"`).
+
+**Expected Result:**
+
+- Readiness Score upgrades from legacy errors (`4` findings) to **`100 / 100` (`valid: true`, `0` errors/warnings)**.
+- Optionally connect VS Code Copilot / Claude Code / Gemini CLI to `mcp/qnx-pulse-mcp.mjs` (see [`mcp/README.md`](./mcp/README.md)) and ask your AI assistant to run `qnx_copilot_diagnose`, `qnx_export_perfetto`, or `qnx_run_prio_inversion_lab`.
 
 ---
 
@@ -183,6 +251,24 @@ node scripts\qnx-sla-gate.mjs --file samples\qnx8-fault-stall.json
 .\scripts\demo.ps1
 ```
 
+**Expected Output:**
+
+```text
+web tests: 14/14 pass, ESLint 0 errors, tsc 0 errors, next build success
+SLA Gate (baseline): [QNX SLA GATE] PASS (4/4) (exit code 0)
+SLA Gate (fault):    [QNX SLA GATE] FAIL (2/4) (exit code 1)
+demo.ps1:            MCP SARIF 4 -> 1 | MCP Perfetto traceEvents=38
+```
+
+---
+
+## Completion Checklist
+
+- [x] Cross-compiled `qnx-pulse-agent` and `qnxpulse-ctl` for QNX 8.0 (`0` compiler warnings)
+- [x] Verified `/dev/qnxpulse` Resource Manager + binary `devctl()` ABI v1 (`288 B` snapshot)
+- [x] Reproduced E3 Starvation (`0/602` vs `354/602`) and PI Lab (`~14x–15.81x` speedup)
+- [x] Closed the `Measure -> Judge -> Fix` loop via SLA Gate, Pulse Copilot, Perfetto & SARIF 2.1.0
+
 ---
 
 ## Troubleshooting & Environment Notes
@@ -194,4 +280,4 @@ node scripts\qnx-sla-gate.mjs --file samples\qnx8-fault-stall.json
   ```
 - **Why is Adaptive Partitioning (APS) not used?**
   QNX 8.0 Non-Commercial SDP omits `<sys/sched_aps.h>` and `aps` binaries. Instead, this workbench uses core QNX POSIX capabilities present in every SDP (`SCHED_FIFO`/`SCHED_RR`/`SCHED_OTHER`, `PTHREAD_PRIO_INHERIT`, `MsgSendPulse`, and `_NTO_TCTL_RUNMASK`).
-- **Offline Evaluation:** Anyone without QEMU can explore the exact traces captured during this codelab via **Offline Replay** or `samples/*.json` (see [`docs/EVIDENCE.md`](./docs/EVIDENCE.md)).
+- **Offline Evaluation:** Anyone without QEMU can explore the exact traces captured during this codelab via **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)** or `samples/*.json` (see [`docs/EVIDENCE.md`](./docs/EVIDENCE.md)).

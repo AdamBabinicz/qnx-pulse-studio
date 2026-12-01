@@ -18,14 +18,18 @@
     "resume": "Resume Poll",
     "connected": "Connected",
     "connecting": "Connecting...",
+    "initializing": "Initializing...",
     "offline": "Target Offline",
     "error": "Connection Error",
     "replay": "Offline Replay",
     "modeLive": "Live Target",
     "modeReplay": "Offline Replay",
     "switchReplayBtn": "Explore Offline Replay (Real QNX 8.0 Traces)",
+    "switchLiveBtn": "Switch to Live Target",
     "offlineTitle": "QNX Target Unreachable",
     "offlineHint": "Start your QNX 8.0 QEMU VM or physical board running qnx-pulse-agent on port 8080, or switch to Offline Replay above to inspect recorded QNX 8.0 traces.",
+    "replayBannerTitle": "Viewing authentic QNX 8.0 microkernel captures (Zero-VM Offline Replay)",
+    "replayBannerHint": "Captured directly from QNX Neutrino 8.0 x86_64 (/dev/qnxpulse + ClockCycles). Default trace loads E3 Starvation + PI Lab so you can see real contention and 13.99x priority inheritance.",
     "rttLabel": "Host RTT",
     "pollRate": "1s Live Poll"
   },
@@ -54,7 +58,9 @@
     "cpuClock": "TSC Frequency",
     "pulseAvg": "Pulse Latency",
     "p50": "P50",
-    "ewma": "EWMA"
+    "ewma": "EWMA",
+    "activeSourcePrefix": "Active",
+    "liveSourceLabel": "Live QNX 8.0"
   },
   "charts": {
     "ipcTitle": "QNX Microkernel IPC Round-Trip History",
@@ -98,7 +104,7 @@
     "resetBtn": "Reset Target Counters",
     "exportBtn": "Export Trace JSON",
     "exportPerfettoBtn": "Export Perfetto Trace",
-    "replayNotice": "Read-only in Offline Replay mode. Switch to Live Target to execute on QEMU.",
+    "replayNotice": "Target triggers are disabled in Offline Replay mode. Switch to Live Target to run live experiments on QEMU/hardware, or explore recorded captures above.",
     "devCommandHint": "Inside QNX shell: qnxpulse-ctl --snapshot | echo stress > /dev/qnxpulse"
   },
   "sla": {
@@ -106,11 +112,40 @@
     "subtitle": "Automated pass/fail verification against hard real-time thresholds",
     "passBadge": "SLA PASS",
     "failBadge": "SLA FAIL",
+    "failExpectedBadge": "SLA FAIL (Expected · Stress)",
+    "expectedStressNote": "Expected failure: active trace is a stress/fault capture proving the SLA Gate catches violations.",
+    "loadBaselineBtn": "Load Baseline -> PASS",
     "limitPrefix": "Limit",
     "checkIpcP99": "IPC P99 Latency",
     "checkIpcEwma": "IPC EWMA Latency",
     "checkRtMissRatio": "RT Deadline Miss Rate",
     "checkRtJitterMax": "RT Max Jitter"
+  },
+  "tour": {
+    "startBtn": "Run Guided Tour (4 steps)",
+    "stepPrefix": "Guided Tour",
+    "prevBtn": "Previous",
+    "nextBtn": "Next Step",
+    "finishBtn": "Finish Tour",
+    "closeBtn": "Close",
+    "steps": {
+      "baseline": {
+        "title": "1. Measure Nominal Baseline (PASS 4/4)",
+        "body": "Clean QNX 8.0 MsgSend/MsgReply loop measured via ClockCycles(): P50 <= 30 us, P99 = 120 us, and 0 missed real-time deadlines. The SLA Gate confirms 4/4 checks PASS."
+      },
+      "stress": {
+        "title": "2. Prove E3 Starvation & Priority Inheritance (13.99x)",
+        "body": "Under E3 CPU contention, SCHED_FIFO (20) keeps 0 deadline misses while SCHED_OTHER (9) starves. In the CPU-pinned PI Lab, PTHREAD_PRIO_INHERIT cuts blocking from ~151 ms to ~10.8 ms."
+      },
+      "fault": {
+        "title": "3. Catch 15 ms Fault Stall & Diagnose with Copilot",
+        "body": "Injecting a 15 ms IPC handler stall immediately trips SLA FAIL (2/4) on P99 and EWMA. Pulse Copilot correlates the anomaly with actionable C remediation and Perfetto trace export."
+      },
+      "validator": {
+        "title": "4. Auto-Fix Legacy QNX 7 .build Files & Export SARIF 2.1.0",
+        "body": "Paste or load a legacy QNX 7 buildfile (io-pkt, /system/xbin, perms=0777) to see 11 static rules, LCS diff preview, one-click QNX 8.0 Auto-Fix, and GitHub SARIF 2.1.0 export."
+      }
+    }
   },
   "copilot": {
     "title": "Pulse Copilot Diagnostics",

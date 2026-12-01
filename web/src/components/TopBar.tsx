@@ -42,6 +42,9 @@ interface TopBarProps {
   status: ConnectionStatus;
   rttMs: number;
   slaPassed: boolean | null;
+  isExpectedStressFail?: boolean;
+  onLoadBaseline?: () => void;
+  modeResolved?: boolean;
   pollingPaused: boolean;
   onTogglePause: () => void;
   onRefresh: () => void;
@@ -63,6 +66,9 @@ export function TopBar({
   status,
   rttMs,
   slaPassed,
+  isExpectedStressFail = false,
+  onLoadBaseline,
+  modeResolved = true,
   pollingPaused,
   onTogglePause,
   onRefresh,
@@ -78,9 +84,13 @@ export function TopBar({
       label: `${dict.connection.connected} · ${rttMs}ms`,
     },
     connecting: {
-      dot: "bg-amber-500 animate-pulse",
-      text: "text-amber-700 dark:text-amber-300 bg-amber-500/10 border-amber-500/30",
-      label: dict.connection.connecting,
+      dot: modeResolved ? "bg-amber-500 animate-pulse" : "bg-slate-400",
+      text: modeResolved
+        ? "text-amber-700 dark:text-amber-300 bg-amber-500/10 border-amber-500/30"
+        : "text-slate-600 dark:text-slate-300 bg-slate-500/10 border-slate-500/30",
+      label: modeResolved
+        ? dict.connection.connecting
+        : dict.connection.initializing,
     },
     offline: {
       dot: "bg-rose-500",
@@ -169,21 +179,40 @@ export function TopBar({
 
             {/* SLA Gate quick status */}
             {slaPassed !== null && (
-              <div
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] font-bold ${
-                  slaPassed
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                    : "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
-                }`}
-              >
-                {slaPassed ? (
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                ) : (
-                  <ShieldAlert className="h-3.5 w-3.5" />
+              <div className="inline-flex flex-wrap items-center gap-1.5">
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] font-bold ${
+                    slaPassed
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      : isExpectedStressFail
+                        ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                        : "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                  }`}
+                >
+                  {slaPassed ? (
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                  ) : (
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {slaPassed
+                      ? dict.sla.passBadge
+                      : isExpectedStressFail
+                        ? dict.sla.failExpectedBadge
+                        : dict.sla.failBadge}
+                  </span>
+                </div>
+
+                {!slaPassed && isExpectedStressFail && onLoadBaseline && (
+                  <button
+                    type="button"
+                    onClick={onLoadBaseline}
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>{dict.sla.loadBaselineBtn}</span>
+                  </button>
                 )}
-                <span>
-                  {slaPassed ? dict.sla.passBadge : dict.sla.failBadge}
-                </span>
               </div>
             )}
 

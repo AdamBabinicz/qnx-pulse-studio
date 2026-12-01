@@ -8,6 +8,7 @@ import {
   Download,
   Flame,
   GitCompareArrows,
+  Radio,
   RotateCcw,
   Terminal,
 } from "lucide-react";
@@ -26,6 +27,7 @@ interface ControlsAndLogsProps {
   isReplay: boolean;
   actionPending: boolean;
   prioLabPending: boolean;
+  onSwitchToLive?: () => void;
   onTriggerStress: (prio: number) => void;
   onToggleFault: () => void;
   onRunPrioLab: () => void;
@@ -39,6 +41,7 @@ export function ControlsAndLogs({
   isReplay,
   actionPending,
   prioLabPending,
+  onSwitchToLive,
   onTriggerStress,
   onToggleFault,
   onRunPrioLab,
@@ -86,9 +89,21 @@ export function ControlsAndLogs({
           </p>
 
           {isReplay && (
-            <p className="mt-3 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-[11px] font-medium text-cyan-800 dark:text-cyan-300">
-              {dict.controls.replayNotice}
-            </p>
+            <div className="mt-3 space-y-2 rounded-lg border border-cyan-500/30 bg-cyan-500/10 p-3 text-xs text-cyan-900 dark:text-cyan-200">
+              <p className="font-medium leading-relaxed">
+                {dict.controls.replayNotice}
+              </p>
+              {onSwitchToLive && (
+                <button
+                  type="button"
+                  onClick={onSwitchToLive}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-cyan-800 transition-colors hover:bg-cyan-50 dark:bg-slate-900 dark:text-cyan-300 dark:hover:bg-slate-800"
+                >
+                  <Radio className="h-3 w-3" />
+                  <span>{dict.connection.switchLiveBtn}</span>
+                </button>
+              )}
+            </div>
           )}
 
           {/* Stress RR Priority selector (9 vs 10 E3 Starvation) */}

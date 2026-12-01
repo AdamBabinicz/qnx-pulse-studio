@@ -35,6 +35,9 @@ import type {
 interface MetricsOverviewProps {
   dict: Dictionary;
   telemetry: QnxTelemetry | null;
+  activeTraceLabel?: string;
+  isExpectedStressFail?: boolean;
+  onLoadBaseline?: () => void;
   canMutateTarget?: boolean;
   actionBusy?: boolean;
   onCopilotAction?: (action: CopilotActionType) => void;
@@ -43,6 +46,9 @@ interface MetricsOverviewProps {
 export function MetricsOverview({
   dict,
   telemetry,
+  activeTraceLabel,
+  isExpectedStressFail = false,
+  onLoadBaseline,
   canMutateTarget = false,
   actionBusy = false,
   onCopilotAction,
@@ -129,8 +135,8 @@ export function MetricsOverview({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* IPC Latency */}
         <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-xs font-medium text-slate-500 dark:text-slate-400">
               {dict.kpi.ipcAvg}
             </span>
             <Zap
@@ -141,6 +147,11 @@ export function MetricsOverview({
               }`}
             />
           </div>
+          {activeTraceLabel && (
+            <span className="mt-1 inline-block max-w-full truncate rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
+              {dict.kpi.activeSourcePrefix}: {activeTraceLabel}
+            </span>
+          )}
           <div className="mt-2 flex flex-wrap items-baseline gap-2">
             <span className="font-mono text-2xl font-bold text-slate-900 dark:text-white">
               {telemetry ? formatUs(telemetry.ipc.avg_us) : "—"}
@@ -160,8 +171,8 @@ export function MetricsOverview({
 
         {/* RT Jitter */}
         <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-xs font-medium text-slate-500 dark:text-slate-400">
               {dict.kpi.rtJitter}
             </span>
             <Activity
@@ -172,6 +183,11 @@ export function MetricsOverview({
               }`}
             />
           </div>
+          {activeTraceLabel && (
+            <span className="mt-1 inline-block max-w-full truncate rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
+              {dict.kpi.activeSourcePrefix}: {activeTraceLabel}
+            </span>
+          )}
           <div className="mt-2 flex flex-wrap items-baseline gap-2">
             <span className="font-mono text-2xl font-bold text-slate-900 dark:text-white">
               {telemetry ? formatUs(rtAvg) : "—"}
@@ -208,6 +224,9 @@ export function MetricsOverview({
               </span>
             )}
           </div>
+          <p className="mt-1 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+            {dict.kpi.memorySub}
+          </p>
           <div className="mt-2">
             <svg
               viewBox="0 0 100 6"
@@ -277,9 +296,16 @@ export function MetricsOverview({
         <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                {dict.charts.ipcTitle}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  {dict.charts.ipcTitle}
+                </h2>
+                {activeTraceLabel && (
+                  <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
+                    {activeTraceLabel}
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {dict.charts.ipcSubtitle}
               </p>
@@ -665,6 +691,8 @@ export function MetricsOverview({
             <div className="flex items-start gap-2.5">
               {sla?.passed ? (
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              ) : isExpectedStressFail ? (
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               ) : (
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
               )}
@@ -682,14 +710,37 @@ export function MetricsOverview({
                 className={`rounded-md border px-2 py-0.5 font-mono text-xs font-bold ${
                   sla.passed
                     ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                    : "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                    : isExpectedStressFail
+                      ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                      : "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
                 }`}
               >
-                {sla.passed ? dict.sla.passBadge : dict.sla.failBadge} (
-                {sla.passCount}/{sla.totalCount})
+                {sla.passed
+                  ? dict.sla.passBadge
+                  : isExpectedStressFail
+                    ? dict.sla.failExpectedBadge
+                    : dict.sla.failBadge}{" "}
+                ({sla.passCount}/{sla.totalCount})
               </span>
             )}
           </div>
+
+          {sla && !sla.passed && isExpectedStressFail && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+              <span className="min-w-0 flex-1">
+                {dict.sla.expectedStressNote}
+              </span>
+              {onLoadBaseline && (
+                <button
+                  type="button"
+                  onClick={onLoadBaseline}
+                  className="shrink-0 rounded-md border border-emerald-500/40 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 dark:bg-slate-900 dark:text-emerald-300 dark:hover:bg-slate-800"
+                >
+                  {dict.sla.loadBaselineBtn}
+                </button>
+              )}
+            </div>
+          )}
 
           {sla ? (
             <div className="mt-4 space-y-3">

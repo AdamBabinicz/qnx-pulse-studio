@@ -1,291 +1,326 @@
 {
   "app": {
     "title": "QNX Pulse Studio",
-    "subtitle": "Kokpit telemetrii hosta i walidator plikow .build dla QNX 8.0",
+    "subtitle": "Kokpit telemetrii hosta i walidator plików .build dla QNX 8.0",
     "badge": "QNX SDP 8.0"
   },
   "nav": {
-    "telemetry": "Telemetria na zywo",
-    "processes": "Inspektor procesow",
+    "telemetry": "Telemetria na żywo",
+    "processes": "Inspektor procesów",
     "buildValidator": "Walidator .build"
   },
   "connection": {
     "targetLabel": "Adres celu",
     "presetLocal": "QEMU Lokalnie",
-    "presetLan": "IP Sprzetu",
-    "connect": "Odswiez",
+    "presetLan": "IP Sprzętu",
+    "connect": "Odśwież",
     "pause": "Wstrzymaj",
-    "resume": "Wznow",
-    "connected": "Polaczono",
-    "connecting": "Laczenie...",
+    "resume": "Wznów",
+    "connected": "Połączono",
+    "connecting": "Łączenie...",
+    "initializing": "Inicjalizacja...",
     "offline": "Cel offline",
-    "error": "Blad polaczenia",
+    "error": "Błąd połączenia",
     "replay": "Tryb Replay",
-    "modeLive": "Cel na zywo",
+    "modeLive": "Cel na żywo",
     "modeReplay": "Replay offline",
-    "switchReplayBtn": "Otworz Replay offline (prawdziwe slady QNX 8.0)",
-    "offlineTitle": "Cel QNX nieosiagalny",
-    "offlineHint": "Uruchom maszyne QEMU QNX 8.0 lub plytke z agentem qnx-pulse-agent na porcie 8080 albo przelacz sie wyzej na Replay offline, aby zbadac nagrane slady QNX 8.0.",
+    "switchReplayBtn": "Otwórz Replay offline (prawdziwe ślady QNX 8.0)",
+    "switchLiveBtn": "Przełącz na Cel na żywo",
+    "offlineTitle": "Cel QNX nieosiągalny",
+    "offlineHint": "Uruchom maszynę QEMU QNX 8.0 lub płytkę z agentem qnx-pulse-agent na porcie 8080 albo przełącz się wyżej na Replay offline, aby zbadać nagrane ślady QNX 8.0.",
+    "replayBannerTitle": "Przeglądasz autentyczne zrzuty mikrojądra QNX 8.0 (Replay offline bez VM)",
+    "replayBannerHint": "Przechwycone bezpośrednio z QNX Neutrino 8.0 x86_64 (/dev/qnxpulse + ClockCycles). Domyślny ślad ładuje Głodzenie E3 + PI Lab, aby od razu pokazać rywalizację wątków i przyspieszenie 13.99x.",
     "rttLabel": "RTT hosta",
     "pollRate": "Odpytywanie 1s"
   },
   "theme": {
     "light": "Jasny",
     "dark": "Ciemny",
-    "toggleLabel": "Przelacz motyw kolorystyczny"
+    "toggleLabel": "Przełącz motyw kolorystyczny"
   },
   "language": {
-    "label": "Jezyk",
+    "label": "Język",
     "en": "EN",
     "pl": "PL"
   },
   "kpi": {
-    "ipcAvg": "Natywne opoznienie IPC",
+    "ipcAvg": "Natywne opóźnienie IPC",
     "ipcSub": "MsgSend / MsgReply (ClockCycles)",
-    "rtJitter": "Jitter wybudzen RT",
+    "rtJitter": "Jitter wybudzeń RT",
     "rtSub": "SCHED_FIFO (prio 20) vs SCHED_OTHER",
-    "memory": "Wolna pamiec RAM",
+    "memory": "Wolna pamięć RAM",
     "memorySub": "Pula przydzielana sysram",
     "resmgr": "Resource Manager i Pulses",
     "resmgrSub": "/dev/qnxpulse i MsgSendPulse",
-    "resmgrReads": "odczytow",
+    "resmgrReads": "odczytów",
     "devctlCalls": "devctl()",
     "uptime": "Czas pracy celu",
-    "cpuClock": "Czestotliwosc TSC",
-    "pulseAvg": "Opoznienie Pulse",
+    "cpuClock": "Częstotliwość TSC",
+    "pulseAvg": "Opóźnienie Pulse",
     "p50": "P50",
-    "ewma": "EWMA"
+    "ewma": "EWMA",
+    "activeSourcePrefix": "Aktywne",
+    "liveSourceLabel": "Na żywo QNX 8.0"
   },
   "charts": {
-    "ipcTitle": "Historia round-trip IPC mikrojadra QNX",
-    "ipcSubtitle": "Ostatnie srednie serii mierzone sprzetowym ClockCycles()",
+    "ipcTitle": "Historia round-trip IPC mikrojądra QNX",
+    "ipcSubtitle": "Ostatnie średnie serii mierzone sprzętowym ClockCycles()",
     "min": "Min",
     "p50": "P50",
-    "avg": "Sr",
+    "avg": "Śr",
     "ewma": "EWMA",
     "p99": "P99",
     "max": "Maks",
-    "samples": "Wszystkie probki",
-    "noData": "Oczekiwanie na telemetrie IPC z celu QNX...",
+    "samples": "Wszystkie próbki",
+    "noData": "Oczekiwanie na telemetrię IPC z celu QNX...",
     "schedTitle": "Determinizm planisty Real-Time",
-    "schedSubtitle": "Opoznienie okresowych wybudzen 10 ms i przekroczenia deadline",
+    "schedSubtitle": "Opóźnienie okresowych wybudzeń 10 ms i przekroczenia deadline",
     "fifoLabel": "SCHED_FIFO (Priorytet 20)",
     "otherLabel": "SCHED_OTHER (Priorytet 9)",
-    "avgLabel": "Sr. jitter",
+    "avgLabel": "Śr. jitter",
     "maxLabel": "Maks. jitter",
     "periods": "Okresy",
     "misses": "Przekroczenia",
-    "missRatio": "Odsetek bledow",
-    "prioInvTitle": "Laboratorium Inwersji Priorytetow (Jadro QNX)",
-    "prioInvSubtitle": "High (22) blokowany przez Low (10), gdy Medium (15) wywlaszcza CPU 0",
-    "prioInvNone": "PTHREAD_PRIO_NONE (WYL.)",
-    "prioInvInherit": "PTHREAD_PRIO_INHERIT (WL.)",
+    "missRatio": "Odsetek błędów",
+    "prioInvTitle": "Laboratorium Inwersji Priorytetów (Jądro QNX)",
+    "prioInvSubtitle": "High (22) blokowany przez Low (10), gdy Medium (15) wywłaszcza CPU 0",
+    "prioInvNone": "PTHREAD_PRIO_NONE (WYŁ.)",
+    "prioInvInherit": "PTHREAD_PRIO_INHERIT (WŁ.)",
     "prioInvSpeedup": "Przyspieszenie",
-    "prioInvNotRun": "Uruchom ponizej test PI A/B Lab, aby zmierzyc dziedziczenie priorytetow na zywym jadrze."
+    "prioInvNotRun": "Uruchom poniżej test PI A/B Lab, aby zmierzyć dziedziczenie priorytetów na żywym jądrze."
   },
   "controls": {
-    "title": "Obciazenie celu i testy jadra",
-    "subtitle": "Wyzwol rywalizacje planisty, test A/B inwersji priorytetow lub wstrzykniecie bledu",
-    "stressPrioLabel": "Priorytet RR obciazenia",
+    "title": "Obciążenie celu i testy jądra",
+    "subtitle": "Wyzwól rywalizację planisty, test A/B inwersji priorytetów lub wstrzyknięcie błędu",
+    "stressPrioLabel": "Priorytet RR obciążenia",
     "stressPrio9": "Prio 9 (Rywalizacja RR)",
-    "stressPrio10": "Prio 10 (Glodzenie E3)",
+    "stressPrio10": "Prio 10 (Głodzenie E3)",
     "stressBtn": "Uruchom stres CPU 10s",
     "stressActive": "Stres aktywny",
-    "faultEnable": "Wstrzyknij blad IPC",
-    "faultDisable": "Usun blad IPC",
+    "faultEnable": "Wstrzyknij błąd IPC",
+    "faultDisable": "Usuń błąd IPC",
     "prioLabBtn": "Uruchom PI A/B Lab (~200ms)",
     "prioLabRunning": "Trwa test PI Lab...",
     "resetBtn": "Zeruj liczniki celu",
-    "exportBtn": "Eksportuj slad JSON",
-    "exportPerfettoBtn": "Eksportuj slad Perfetto",
-    "replayNotice": "Tryb tylko do odczytu w Replay offline. Przelacz na Cel na zywo, aby wykonac na QEMU.",
-    "devCommandHint": "Z powloki QNX: qnxpulse-ctl --snapshot | echo stress > /dev/qnxpulse"
+    "exportBtn": "Eksportuj ślad JSON",
+    "exportPerfettoBtn": "Eksportuj ślad Perfetto",
+    "replayNotice": "Wyzwalacze na celu są nieaktywne w trybie Replay offline. Przełącz na Cel na żywo (QEMU/sprzęt) lub badaj zapisane ślady powyżej.",
+    "devCommandHint": "Z powłoki QNX: qnxpulse-ctl --snapshot | echo stress > /dev/qnxpulse"
   },
   "sla": {
     "title": "Bramka SLA Determinizmu",
-    "subtitle": "Automatyczna weryfikacja PASS/FAIL wobec progow czasu rzeczywistego",
+    "subtitle": "Automatyczna weryfikacja PASS/FAIL wobec progów czasu rzeczywistego",
     "passBadge": "SLA PASS",
     "failBadge": "SLA FAIL",
+    "failExpectedBadge": "SLA FAIL (Oczekiwane · Stres)",
+    "expectedStressNote": "Oczekiwany wynik FAIL: aktywny ślad to zrzut stresowy/błędowy dowodzący, że bramka SLA wyłapuje regresje.",
+    "loadBaselineBtn": "Załaduj Bazę -> PASS",
     "limitPrefix": "Limit",
-    "checkIpcP99": "Opoznienie IPC P99",
-    "checkIpcEwma": "Opoznienie IPC EWMA",
-    "checkRtMissRatio": "Odsetek przekroczen RT",
+    "checkIpcP99": "Opóźnienie IPC P99",
+    "checkIpcEwma": "Opóźnienie IPC EWMA",
+    "checkRtMissRatio": "Odsetek przekroczeń RT",
     "checkRtJitterMax": "Maks. jitter RT"
+  },
+  "tour": {
+    "startBtn": "Uruchom Guided Tour (4 kroki)",
+    "stepPrefix": "Przewodnik",
+    "prevBtn": "Poprzedni",
+    "nextBtn": "Następny krok",
+    "finishBtn": "Zakończ przewodnik",
+    "closeBtn": "Zamknij",
+    "steps": {
+      "baseline": {
+        "title": "1. Pomiar czystej bazy (PASS 4/4)",
+        "body": "Czysta pętla QNX 8.0 MsgSend/MsgReply mierzona przez ClockCycles(): P50 <= 30 us, P99 = 120 us i 0 przekroczeń deadline RT. Bramka SLA potwierdza 4/4 PASS."
+      },
+      "stress": {
+        "title": "2. Dowód głodzenia E3 i Priority Inheritance (13.99x)",
+        "body": "Pod obciążeniem E3 wątek SCHED_FIFO (20) utrzymuje 0 błędów, a SCHED_OTHER (9) głoduje. W teście PI Lab na CPU 0 PTHREAD_PRIO_INHERIT skraca blokadę z ~151 ms do ~10.8 ms."
+      },
+      "fault": {
+        "title": "3. Wykrycie zastoju 15 ms i diagnoza Copilot",
+        "body": "Wstrzyknięcie opóźnień 15 ms w handlerze IPC natychmiast uruchamia SLA FAIL (2/4) na P99 i EWMA. Pulse Copilot dobiera rekomendacje w C oraz eksport Perfetto."
+      },
+      "validator": {
+        "title": "4. Auto-Fix plików .build QNX 7->8 i eksport SARIF 2.1.0",
+        "body": "Załaduj starszy plik QNX 7 (io-pkt, /system/xbin, perms=0777), aby zobaczyć 11 reguł statycznych, podgląd diff LCS, automatyczną naprawę dla QNX 8.0 i eksport SARIF 2.1.0."
+      }
+    }
   },
   "copilot": {
     "title": "Diagnostyka Pulse Copilot",
-    "subtitle": "Zamknieta petla korelacji anomalii i rekomendacje naprawcze QNX",
-    "actionClearFault": "Usun blad teraz",
+    "subtitle": "Zamknięta pętla korelacji anomalii i rekomendacje naprawcze QNX",
+    "actionClearFault": "Usuń błąd teraz",
     "actionResetStats": "Zeruj statystyki bazowe",
-    "actionRunPrioLab": "Powtorz PI A/B Lab",
+    "actionRunPrioLab": "Powtórz PI A/B Lab",
     "findings": {
       "ipcStall": {
-        "title": "Wykryto zastoj obslugi IPC",
-        "detail": "Ogon opoznien IPC (P99 / EWMA) wzrosl o rzedy wielkosci powyzej mediany P50.",
-        "recommendation": "Wylacz symulowane wstrzykiwanie bledu lub sprawdz synchroniczne handlery MsgReceive/MsgReply pod katem blokujacego I/O i muteksow."
+        "title": "Wykryto zastój obsługi IPC",
+        "detail": "Ogon opóźnień IPC (P99 / EWMA) wzrósł o rzędy wielkości powyżej mediany P50.",
+        "recommendation": "Wyłącz symulowane wstrzykiwanie błędu lub sprawdź synchroniczne handlery MsgReceive/MsgReply pod kątem blokującego I/O i muteksów."
       },
       "rtOverrun": {
         "title": "Zaobserwowano przekroczenia deadline SCHED_FIFO",
-        "detail": "Watek czasu rzeczywistego przekroczyl prog okresu 10 ms.",
-        "recommendation": "W QEMU TCG tykniecia zegara hosta (15,6 ms na Windows) moga wywolac jitter rozruchowy. Wyzeruj liczniki lub uzyj -Accel whpx / dedykowanego rdzenia."
+        "detail": "Wątek czasu rzeczywistego przekroczył próg okresu 10 ms.",
+        "recommendation": "W QEMU TCG tyknięcia zegara hosta (15,6 ms na Windows) mogą wywołać jitter rozruchowy. Wyzeruj liczniki lub użyj -Accel whpx / dedykowanego rdzenia."
       },
       "otherStarvation": {
-        "title": "Potwierdzono glodzenie SCHED_OTHER (FIFO chroniony)",
-        "detail": "Nieuprzywilejowany watek SCHED_OTHER doznal licznych przekroczen, podczas gdy SCHED_FIFO (prio 20) utrzymal 0 bledow.",
-        "recommendation": "Utrzymuj krytyczne petle sterowania na SCHED_FIFO/SCHED_RR >= 20 i izoluj zadania tla ponizej priorytetu 10."
+        "title": "Potwierdzono głodzenie SCHED_OTHER (FIFO chroniony)",
+        "detail": "Nieuprzywilejowany wątek SCHED_OTHER doznał licznych przekroczeń, podczas gdy SCHED_FIFO (prio 20) utrzymał 0 błędów.",
+        "recommendation": "Utrzymuj krytyczne pętle sterowania na SCHED_FIFO/SCHED_RR >= 20 i izoluj zadania tła poniżej priorytetu 10."
       },
       "prioInversion": {
-        "title": "Udowodniono ochrone Priority Inheritance",
-        "detail": "PTHREAD_PRIO_INHERIT podniosl priorytet wlasciciela muteksu z 10 do 22, eliminujac wywlaszczenie przez priorytet sredni.",
-        "recommendation": "Dla muteksow wspoldzielonych miedzy priorytetami zawsze stosuj pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)."
+        "title": "Udowodniono ochronę Priority Inheritance",
+        "detail": "PTHREAD_PRIO_INHERIT podniósł priorytet właściciela muteksu z 10 do 22, eliminując wywłaszczenie przez priorytet średni.",
+        "recommendation": "Dla muteksów współdzielonych między priorytetami zawsze stosuj pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)."
       },
       "highProcessCpu": {
-        "title": "Wysokie zuzycie CPU w przestrzeni uzytkownika",
-        "detail": "Proces spoza jadra utrzymuje wysokie obciazenie rdzeni CPU.",
-        "recommendation": "Sprawdz liczbe watkow i polityke planowania w Inspektorze procesow lub uruchom test izolacji obciazenia."
+        "title": "Wysokie zużycie CPU w przestrzeni użytkownika",
+        "detail": "Proces spoza jądra utrzymuje wysokie obciążenie rdzeni CPU.",
+        "recommendation": "Sprawdź liczbę wątków i politykę planowania w Inspektorze procesów lub uruchom test izolacji obciążenia."
       },
       "healthy": {
         "title": "Parametry determinizmu w normie",
-        "detail": "IPC P50/P99/EWMA oraz okresowe wykonanie SCHED_FIFO mieszcza sie w limitach RT.",
-        "recommendation": "Wyeksportuj slad JSON lub uruchom PI A/B Lab / glodzenie E3, aby przetestowac izolacje pod obciazeniem."
+        "detail": "IPC P50/P99/EWMA oraz okresowe wykonanie SCHED_FIFO mieszczą się w limitach RT.",
+        "recommendation": "Wyeksportuj ślad JSON lub uruchom PI A/B Lab / głodzenie E3, aby przetestować izolację pod obciążeniem."
       }
     }
   },
   "replay": {
-    "title": "Replay offline i porownanie A/B sladow",
-    "subtitle": "Analiza prawdziwych zrzutow QNX 8.0 bez VM oraz wgrywanie wlasnych plikow JSON",
+    "title": "Replay offline i porównanie A/B śladów",
+    "subtitle": "Analiza prawdziwych zrzutów QNX 8.0 bez VM oraz wgrywanie własnych plików JSON",
     "presetBaseline": "Baza nominalna",
-    "presetStress": "Glodzenie E3 + PI Lab",
-    "presetFault": "Zastoj IPC 15ms",
-    "uploadBtn": "Wgraj slad JSON",
-    "uploadError": "Nieprawidlowy plik JSON sladu. Oczekiwano obiektu telemetrii qnx-pulse-agent.",
-    "compareTitle": "Porownanie sladow A/B",
+    "presetStress": "Głodzenie E3 + PI Lab",
+    "presetFault": "Zastój IPC 15ms",
+    "uploadBtn": "Wgraj ślad JSON",
+    "uploadError": "Nieprawidłowy plik JSON śladu. Oczekiwano obiektu telemetrii qnx-pulse-agent.",
+    "compareTitle": "Porównanie śladów A/B",
     "compareBaseline": "Baza (A)",
     "compareCandidate": "Kandydat (B)",
     "metricLabel": "Metryka",
-    "deltaLabel": "Roznica (B - A)",
-    "noComparison": "Wybierz dwa slady, aby obliczyc deterministyczna delte.",
+    "deltaLabel": "Różnica (B - A)",
+    "noComparison": "Wybierz dwa ślady, aby obliczyć deterministyczną deltę.",
     "rows": {
-      "ipcP50": "Opoznienie IPC P50",
-      "ipcP99": "Opoznienie IPC P99",
-      "ipcEwma": "Opoznienie IPC EWMA",
-      "pulseAvg": "Sr. opoznienie Pulse",
+      "ipcP50": "Opóźnienie IPC P50",
+      "ipcP99": "Opóźnienie IPC P99",
+      "ipcEwma": "Opóźnienie IPC EWMA",
+      "pulseAvg": "Śr. opóźnienie Pulse",
       "rtMisses": "Przekroczenia SCHED_FIFO",
       "normMisses": "Przekroczenia SCHED_OTHER",
       "normMaxJitter": "Maks. jitter SCHED_OTHER"
     }
   },
   "slogs": {
-    "title": "Strumien zdarzen QNX slog2",
+    "title": "Strumień zdarzeń QNX slog2",
     "subtitle": "Natywne logi strukturalne przechwycone z bufora qnx_pulse_agent",
-    "empty": "Brak odebranych zdarzen slog2.",
+    "empty": "Brak odebranych zdarzeń slog2.",
     "severityCritical": "KRYT",
-    "severityError": "BLAD",
+    "severityError": "BŁĄD",
     "severityWarning": "OSTRZ",
     "severityInfo": "INFO"
   },
   "procs": {
-    "title": "Inspektor procesow i watkow /proc",
-    "subtitle": "Wyliczanie na zywo przez DCMD_PROC_INFO (wraz z utime + stime jadra)",
+    "title": "Inspektor procesów i wątków /proc",
+    "subtitle": "Wyliczanie na żywo przez DCMD_PROC_INFO (wraz z utime + stime jądra)",
     "searchPlaceholder": "Filtruj po nazwie pliku, PID lub polityce...",
     "pid": "PID",
     "binary": "Plik wykonywalny",
-    "threads": "Watki",
+    "threads": "Wątki",
     "priority": "Priorytet",
     "policy": "Polityka",
     "cpuPct": "CPU %",
     "cpuMs": "Czas CPU",
-    "idleNote": "Uwaga: QNX PID 1 (procnto) wlicza czas watkow bezczynnosci (idle) jadra na aktywnych vCPU.",
-    "empty": "Brak pasujacych procesow.",
+    "idleNote": "Uwaga: QNX PID 1 (procnto) wlicza czas wątków bezczynności (idle) jądra na aktywnych vCPU.",
+    "empty": "Brak pasujących procesów.",
     "countLabel": "Procesy"
   },
   "validator": {
-    "title": "Statyczny analizator i Auto-Fix plikow .build dla QNX 8.0",
-    "subtitle": "Wykrywaj przestarzala siec QNX 7, bledne uprawnienia i brakujace elementy startowe przed mkifs",
-    "presetValid": "Zaladuj poprawny QNX 8.0",
-    "presetBroken": "Zaladuj stary / uszkodzony",
-    "presetMinimal": "Zaladuj minimalny IFS",
+    "title": "Statyczny analizator i Auto-Fix plików .build dla QNX 8.0",
+    "subtitle": "Wykrywaj przestarzałą sieć QNX 7, błędne uprawnienia i brakujące elementy startowe przed mkifs",
+    "presetValid": "Załaduj poprawny QNX 8.0",
+    "presetBroken": "Załaduj stary / uszkodzony",
+    "presetMinimal": "Załaduj minimalny IFS",
     "autoFixBtn": "Auto-Fix dla QNX 8.0",
-    "showDiffBtn": "Podglad Diff",
+    "showDiffBtn": "Podgląd Diff",
     "hideDiffBtn": "Ukryj Diff",
     "downloadBtn": "Pobierz .build",
     "exportSarifBtn": "Eksportuj SARIF 2.1.0",
-    "diffTitle": "Podglad zmian Auto-Fix (Diff)",
-    "diffNoChanges": "Plik build jest juz zgodny — automatyczne poprawki nie sa wymagane.",
+    "diffTitle": "Podgląd zmian Auto-Fix (Diff)",
+    "diffNoChanges": "Plik build jest już zgodny — automatyczne poprawki nie są wymagane.",
     "autoFixedToast": "Zastosowano poprawki migracyjne QNX 8.0",
     "analyzeBtn": "Waliduj plik build",
-    "clearBtn": "Wyczysc",
-    "scoreLabel": "Ocena gotowosci",
+    "clearBtn": "Wyczyść",
+    "scoreLabel": "Ocena gotowości",
     "profileLabel": "Wykryty profil",
     "profileQnx8": "QNX 8.0 (io-sock)",
     "profileLegacy": "Starszy QNX 7 (io-pkt)",
     "profileMinimal": "Minimalny obraz rozruchowy",
-    "profileUnknown": "Wlasny / Niekompletny",
-    "errors": "Bledy",
-    "warnings": "Ostrzezenia",
+    "profileUnknown": "Własny / Niekompletny",
+    "errors": "Błędy",
+    "warnings": "Ostrzeżenia",
     "infos": "Uwagi",
     "lines": "Linie",
-    "passedTitle": "Plik build przeszedl wszystkie testy QNX 8.0",
-    "passedDetail": "Nie wykryto sterownikow io-pkt, niebezpiecznych uprawnien ani brakujacych dyrektyw rdzenia.",
+    "passedTitle": "Plik build przeszedł wszystkie testy QNX 8.0",
+    "passedDetail": "Nie wykryto sterowników io-pkt, niebezpiecznych uprawnień ani brakujących dyrektyw rdzenia.",
     "linePrefix": "Linia",
     "fixPrefix": "Poprawka:",
-    "emptyPrompt": "Wklej plik QNX .build lub zaladuj szablon powyzej, aby uruchomic analize statyczna."
+    "emptyPrompt": "Wklej plik QNX .build lub załaduj szablon powyżej, aby uruchomić analizę statyczną."
   },
   "rules": {
     "QNX_UNMATCHED_CLOSE_BRACE": {
-      "title": "Nieoczekiwany nawias zamykajacy '}'",
-      "detail": "Znaleziono '}' bez pasujacego otwierajacego bloku '{'.",
-      "suggestion": "Usun nadmiarowy '}' lub sprawdz granice blokow skryptu."
+      "title": "Nieoczekiwany nawias zamykający '}'",
+      "detail": "Znaleziono '}' bez pasującego otwierającego bloku '{'.",
+      "suggestion": "Usuń nadmiarowy '}' lub sprawdź granice bloków skryptu."
     },
     "QNX8_LEGACY_IOPKT": {
-      "title": "Przestarzaly stos sieciowy QNX 7 (io-pkt / devnp-*)",
-      "detail": "QNX 8.0 usunal io-pkt oraz sterowniki devnp-* na rzecz stosu io-sock opartego na FreeBSD.",
-      "suggestion": "Zamien na 'io-sock' oraz pasujace sterowniki 'devs-*.so' / 'mods-*.so' (np. devs-vtnet_pci.so)."
+      "title": "Przestarzały stos sieciowy QNX 7 (io-pkt / devnp-*)",
+      "detail": "QNX 8.0 usunął io-pkt oraz sterowniki devnp-* na rzecz stosu io-sock opartego na FreeBSD.",
+      "suggestion": "Zamień na 'io-sock' oraz pasujące sterowniki 'devs-*.so' / 'mods-*.so' (np. devs-vtnet_pci.so)."
     },
     "QNX8_LEGACY_XBIN": {
-      "title": "Wycofana sciezka /system/xbin (QNX 8.0.2+)",
-      "detail": "QNX SDP 8.0.2+ polaczyl binaria docelowe w /system/bin; katalog /system/xbin moze nie istniec.",
-      "suggestion": "Zaktualizuj odwolania z /system/xbin do /system/bin oraz 'bin/<nazwa>'."
+      "title": "Wycofana ścieżka /system/xbin (QNX 8.0.2+)",
+      "detail": "QNX SDP 8.0.2+ połączył binaria docelowe w /system/bin; katalog /system/xbin może nie istnieć.",
+      "suggestion": "Zaktualizuj odwołania z /system/xbin do /system/bin oraz 'bin/<nazwa>'."
     },
     "QNX_PERM_WORLD_WRITABLE": {
       "title": "Uprawnienia zapisu dla wszystkich (777 / 666)",
-      "detail": "Kazdy nieuprzywilejowany proces moze nadpisac ten plik wykonywalny lub skrypt w obrazie.",
-      "suggestion": "Ogranicz uprawnienia do [perms=0755] dla plikow wykonywalnych lub [perms=0644] dla danych."
+      "detail": "Każdy nieuprzywilejowany proces może nadpisać ten plik wykonywalny lub skrypt w obrazie.",
+      "suggestion": "Ogranicz uprawnienia do [perms=0755] dla plików wykonywalnych lub [perms=0644] dla danych."
     },
     "QNX_QEMU_E1000_HINT": {
       "title": "Wskazano sterownik karty Intel e1000",
-      "detail": "Domyslne skrypty QEMU mkqnximage w QNX 8.0 oczekuja virtio-net (vtnet0 / devs-vtnet_pci.so).",
-      "suggestion": "Przy uruchamianiu w QEMU z domyslna konfiguracja mkqnximage uzyj devs-vtnet_pci.so i '-device virtio-net-pci'."
+      "detail": "Domyślne skrypty QEMU mkqnximage w QNX 8.0 oczekują virtio-net (vtnet0 / devs-vtnet_pci.so).",
+      "suggestion": "Przy uruchamianiu w QEMU z domyślną konfiguracją mkqnximage użyj devs-vtnet_pci.so i '-device virtio-net-pci'."
     },
     "QNX_UNCLOSED_OPEN_BRACE": {
-      "title": "Niedomkniety blok pliku build '{'",
-      "detail": "Brakuje zamkniecia '}' dla {count} otwartych blokow. mkifs zakonczy prace bledem parsowania.",
-      "suggestion": "Dodaj brakujace '}' na koncu blokow .bootstrap, .script lub plikow inline."
+      "title": "Niedomknięty blok pliku build '{'",
+      "detail": "Brakuje zamknięcia '}' dla {count} otwartych bloków. mkifs zakończy pracę błędem parsowania.",
+      "suggestion": "Dodaj brakujące '}' na końcu bloków .bootstrap, .script lub plików inline."
     },
     "QNX_MISSING_PROCNTO": {
-      "title": "Nie wykryto wpisu mikrojadra procnto",
-      "detail": "Botowalne obrazy IFS wymagaja procnto (np. procnto-smp-instr) wewnatrz bloku .bootstrap.",
-      "suggestion": "Jesli to pelny plik IFS, dodaj procnto-smp-instr do .bootstrap (pomin dla czesciowych wycinkow)."
+      "title": "Nie wykryto wpisu mikrojądra procnto",
+      "detail": "Botowalne obrazy IFS wymagają procnto (np. procnto-smp-instr) wewnątrz bloku .bootstrap.",
+      "suggestion": "Jeśli to pełny plik IFS, dodaj procnto-smp-instr do .bootstrap (pomiń dla częściowych wycinków)."
     },
     "QNX_MISSING_SCRIPT": {
       "title": "Brak sekcji startowej [+script]",
-      "detail": "Mikrojadro uruchomi sie, ale brak skryptu startowego do wlaczenia sterownikow i powloki.",
-      "suggestion": "Dodaj blok '[+script] .script = { ... }' z slogger2, sterownikiem szeregowym i powloka."
+      "detail": "Mikrojądro uruchomi się, ale brak skryptu startowego do włączenia sterowników i powłoki.",
+      "suggestion": "Dodaj blok '[+script] .script = { ... }' z slogger2, sterownikiem szeregowym i powłoką."
     },
     "QNX_MISSING_SLOGGER2": {
       "title": "Daemon slogger2 nie jest uruchamiany w skrypcie startowym",
-      "detail": "Sterowniki QNX, io-sock oraz slog2f() wymagaja slogger2 do logowania strukturalnego.",
-      "suggestion": "Uruchom 'slogger2' na poczatku bloku [+script] i dolacz libslog2.so."
+      "detail": "Sterowniki QNX, io-sock oraz slog2f() wymagają slogger2 do logowania strukturalnego.",
+      "suggestion": "Uruchom 'slogger2' na początku bloku [+script] i dołącz libslog2.so."
     },
     "QNX8_IOSOCK_NO_DRIVER": {
       "title": "Uruchomiono io-sock bez jawnego sterownika sieciowego",
-      "detail": "Upewnij sie, ze pasujace moduly sterownikow devs-*.so lub mods-*.so sa w obrazie.",
-      "suggestion": "Dodaj np. 'io-sock -d vtnet_pci' oraz dolacz 'lib/dll/devs-vtnet_pci.so'."
+      "detail": "Upewnij się, że pasujące moduły sterowników devs-*.so lub mods-*.so są w obrazie.",
+      "suggestion": "Dodaj np. 'io-sock -d vtnet_pci' oraz dołącz 'lib/dll/devs-vtnet_pci.so'."
     },
     "QNX8_MODERN_NET_OK": {
       "title": "Wykryto nowoczesny stos sieciowy QNX 8.0 io-sock",
-      "detail": "Plik build uzywa architektury sieciowej QNX 8.0 io-sock.",
-      "suggestion": "Zweryfikuj obecnosc 'waitfor /dev/socket' przed wywolaniem ifconfig lub daemonow sieciowych."
+      "detail": "Plik build używa architektury sieciowej QNX 8.0 io-sock.",
+      "suggestion": "Zweryfikuj obecność 'waitfor /dev/socket' przed wywołaniem ifconfig lub daemonów sieciowych."
     }
   }
 }

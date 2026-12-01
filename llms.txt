@@ -1,0 +1,41 @@
+# QNX Pulse Studio
+
+> Closed-loop real-time determinism observatory, QNX 8.0 kernel experiment suite (`/dev/qnxpulse` resource manager + `devctl()` ABI v1), deterministic CI SLA gate, `.build` QNX 7->8 auto-fixer (SARIF 2.1.0), Perfetto trace exporter, and zero-dependency 9-tool MCP server for humans, CI/CD, and AI agents.
+
+QNX Pulse Studio implements a closed `Measure -> Judge -> Fix` engineering loop on **QNX Neutrino RTOS 8.0**:
+- **Live Interactive Cockpit (Auto Offline Replay on cloud, Live 1s polling on localhost):** https://qnxpulse.vercel.app
+- **Source Repository (MIT License):** https://github.com/AdamBabinicz/qnx-pulse-studio
+- **Distinguishing Core:** Not a passive offline log parser and not a read-only LLM wrapper. It compiles a ~3,400-LOC C11 target agent and native CLI (`qnxpulse-ctl`) directly on QNX 8.0 (`qcc -Wall -Wextra`, 0 warnings), executes live microkernel experiments, enforces deterministic `PASS/FAIL` SLA gates, and exposes 9 active MCP tools.
+
+## Verified Kernel Evidence (QNX 8.0 x86_64)
+
+- **Priority Inversion Lab (3 threads pinned to CPU 0 via `ThreadCtl(_NTO_TCTL_RUNMASK, 0x1)`):** `PTHREAD_PRIO_NONE` (`~150.46–151.26 ms`) vs `PTHREAD_PRIO_INHERIT` (`~9.51–10.81 ms`) = **13.99x–15.81x speedup**.
+- **E3 CPU Starvation Engine:** `SCHED_FIFO (20)` = **0 / 602** missed deadlines vs `SCHED_OTHER (9)` = **354 / 602** missed deadlines (**3.54 s** stall).
+- **Native IPC Baseline (`MsgSend` / `MsgReceive` / `MsgReply` + `ClockCycles()`):** `P50 <= 30 us` (`20 us` clean baseline), `P99 = 120 us`, `EWMA = 19.82 us`.
+- **15 ms Fault Injection:** `P99 = 17,746.9 us`, `EWMA = 3,948.1 us` -> automatic `SLA FAIL (2/4)`.
+- **Native QNX Pulses (`MsgSendPulse` / `MsgReceivePulse`):** `~64.0 us` avg, `176 us` P99.
+- **Native `devctl()` ABI v1 (`qnxpulse-ctl --snapshot`):** 288-byte binary snapshot structure synchronized with `/api/telemetry` (`devctl_calls`, `resmgr_reads`).
+
+## Native QNX 8.0 Target Layer
+
+- [qnx-agent/src/resmgr.c](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/qnx-agent/src/resmgr.c): Reentrant QNX Resource Manager `/dev/qnxpulse` with per-open `pulse_dev_ocb_t`, mutex-safe snapshots, `io_read`, and `io_devctl`.
+- [qnx-agent/src/pulse_devctl.h](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/qnx-agent/src/pulse_devctl.h): Shared binary `devctl()` ABI v1 contract (`PULSE_DEVCTL_VER = 1`, 5 `DCMD_PULSE_*` commands).
+- [qnx-agent/src/qnxpulse_ctl.c](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/qnx-agent/src/qnxpulse_ctl.c): Native QNX 8.0 C11 CLI (`--snapshot`, `--config`, `--stress`, `--fault`, `--reset`, `--json`).
+- [qnx-agent/src/ipc_bench.c](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/qnx-agent/src/ipc_bench.c): Microkernel IPC loop, `MsgSendPulse`, E1/E2/E3 stress engine (`1..15`), and CPU-pinned Priority Inversion Lab.
+- [qnx-agent/src/pulse_stats.c](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/qnx-agent/src/pulse_stats.c): Pure C11 225-bucket logarithmic latency histogram (P50/P99), EWMA (`alpha = 0.2`), and signed RT lateness calculator.
+- [qnx-agent/src/http_server.c](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/qnx-agent/src/http_server.c): Hardened 4-worker HTTP server exposing `/api/telemetry`, `/api/control`, `/api/reset`, `/api/processes` (via `DCMD_PROC_INFO`), and `/api/health`.
+
+## AI Agents (MCP), CI/CD Gates & Web Cockpit
+
+- [mcp/qnx-pulse-mcp.mjs](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/mcp/qnx-pulse-mcp.mjs): Zero-dependency MCP stdio server with 9 tools (target diagnostics, SLA gate evaluation, active stress triggers `1..15`, `.build` validation + Auto-Fix in JSON/SARIF 2.1.0, and `qnx_export_perfetto`).
+- [mcp/README.md](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/mcp/README.md): MCP tool schemas, client configuration, and agent usage examples.
+- [scripts/qnx-sla-gate.mjs](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/scripts/qnx-sla-gate.mjs): Deterministic CI/CD SLA gate CLI (exit codes: `0 = PASS`, `1 = FAIL`, `2 = ERROR`).
+- [web/](https://github.com/AdamBabinicz/qnx-pulse-studio/tree/main/web): Next.js 16 + React 19 + Tailwind CSS cockpit with auto Offline Replay on cloud hosts, A/B trace comparison, Pulse Copilot, Perfetto trace export (`ui.perfetto.dev`), `.build` QNX 7->8 Auto-Fixer with LCS diff + SARIF 2.1.0, and EN/PL i18n.
+
+## Documentation, Codelab & Reproducible Captures
+
+- [README.md](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/README.md): Full architecture overview, build/run instructions, and quickstart.
+- [CODELAB.md](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/CODELAB.md): 25–35 minute step-by-step tutorial (includes zero-VM offline replay path).
+- [docs/EVIDENCE.md](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/docs/EVIDENCE.md): Reproducible QNX 8.0 kernel benchmark methodology and measurements.
+- [docs/PORTABILITY.md](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/docs/PORTABILITY.md): Windows, Linux, and macOS host build/run guidance.
+- [samples/](https://github.com/AdamBabinicz/qnx-pulse-studio/tree/main/samples): Authentic QNX 8.0 JSON captures (`qnx8-baseline.json`, `qnx8-stress.json`, `qnx8-fault-stall.json`).
