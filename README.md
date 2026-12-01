@@ -5,6 +5,7 @@
 Built for **QNX Global Hackathon 2026** (_Developer Tooling & Host Tools_ · _Best Use of QNX-specific Technologies_ · _Best Codelab / Tutorial_).
 
 - **Live Zero-VM Cockpit (Vercel Offline Replay):** **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)**
+- **Official Devpost Submission:** **[devpost.com/software/qnx-pulse-studio-m49d2c](https://devpost.com/software/qnx-pulse-studio-m49d2c)**
 - **Guided Step-by-Step Codelab:** **[CODELAB.md](./CODELAB.md)**
 - **Agent-Readable Index:** **[llms.txt](./llms.txt)**
 
@@ -97,12 +98,12 @@ Every QNX-specific capability claimed above is verifiable directly in source fil
 
 ## Key Features
 
-- **Live Telemetry & Zero-VM Offline Replay**: Connects automatically to `http://127.0.0.1:8080` on `localhost`, while cloud/Vercel deployments auto-open in **Offline Replay** (`https://qnxpulse.vercel.app`) with an onboarding banner, a **4-step Guided Story Tour**, custom JSON upload, and an interactive **A/B Diff Table**. Supports `?mode=live|replay&preset=baseline|stress|fault`.
+- **Live Telemetry & Zero-VM Offline Replay**: Connects automatically to `http://127.0.0.1:8080` on `localhost`, while cloud/Vercel deployments auto-open in **Offline Replay** (`https://qnxpulse.vercel.app`) with an onboarding banner, a **4-step Incident Loop** (`Fault Stall -> E3 + PI Lab -> Verify SLA PASS -> .build Auto-Fix & SARIF`), custom JSON upload, and an interactive **A/B Diff Table**. Supports `?mode=live|replay&preset=baseline|stress|fault`.
 - **Perfetto / Chrome Trace JSON Export (`ui.perfetto.dev`)**: Convert any live or replayed telemetry capture into multi-track Perfetto timelines (`MsgSend/MsgReply` bursts, `MsgSendPulse`, `SCHED_FIFO` vs `SCHED_OTHER` jitter/misses, Priority Inversion A/B bars, `/dev/qnxpulse` `devctl_calls`, and `slog2` markers) via UI or MCP (`qnx_export_perfetto`).
 - **Exact Distribution & Determinism Metrics**: 225-bucket logarithmic histogram (`pulse_stats.c`) computing **P50**, **P99**, and **EWMA ($\alpha=0.2$)** without floating-point stalls in the hot path, paired with 10 ms periodic wakeup lateness & deadline miss counters.
 - **Native QNX `devctl()` ABI v1 & `qnxpulse-ctl`**: Inspect binary snapshots (`288 B` `pulse_snapshot_t`), limits, stress/fault controls, and JSON output directly inside the QNX shell via `qnxpulse-ctl --snapshot`.
 - **Priority Inversion Lab (`PTHREAD_PRIO_NONE` vs `INHERIT`)**: Interactive kernel experiment inside the dashboard (and via `POST /api/prio-inv` or MCP) proving mutex protocol protection on live QNX hardware/QEMU.
-- **Closed-Loop SLA Gate & Pulse Copilot**: Automated 4-check determinism gate (`PASS`/`FAIL`) paired with actionable diagnostics (`Clear Fault Now`, `Reset Baseline Stats`, `Re-run PI A/B Lab`).
+- **Closed-Loop SLA Gate & Evidence-Constrained Pulse Copilot**: Automated 4-check determinism gate (`PASS`/`FAIL`) paired with evidence-backed diagnostics (`E1-E3`, QNX API, C source path, patch snippet), live actions (`Clear Fault Now`, `Reset Baseline Stats`, `Re-run PI A/B Lab`), Offline Replay `Verify Fix -> SLA PASS`, and a **Native QNX 8.0 Proof Strip**.
 - **`.build` Static Analyzer + QNX 8.0 Auto-Fixer + SARIF 2.1.0**: Detects legacy QNX 7 `io-pkt`/`devnp-*` networking, `/system/xbin` paths, `[perms=0777]` hazards, and missing `slogger2`/brace mismatches—fixes them in one click with a line-by-line **Diff Preview**, `.build` download, and spec-compliant **SARIF 2.1.0** report export for GitHub Code Scanning.
 - **Bilingual (`EN | PL`) & Responsive UI**: 100% key parity enforced in tests, Light & Dark modes, zero inline styles (Tailwind CSS v4).
 
@@ -180,7 +181,7 @@ npm install
 npm run dev
 ```
 
-Click **`Run Guided Tour (4 steps)`** in the Offline Replay banner to inspect real QNX 8.0 captures, or test the CLI SLA Gate offline:
+Click **`Run Incident Loop (4 steps)`** in the Offline Replay banner to inspect real QNX 8.0 captures, or test the CLI SLA Gate offline:
 
 ```powershell
 node scripts/qnx-sla-gate.mjs --file samples/qnx8-baseline.json

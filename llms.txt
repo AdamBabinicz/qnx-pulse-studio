@@ -5,6 +5,7 @@
 QNX Pulse Studio implements a closed `Measure -> Judge -> Fix` engineering loop on **QNX Neutrino RTOS 8.0**:
 - **Live Interactive Cockpit (Auto Offline Replay on cloud, Live 1s polling on localhost):** https://qnxpulse.vercel.app
 - **Source Repository (MIT License):** https://github.com/AdamBabinicz/qnx-pulse-studio
+- **Official Devpost Submission:** https://devpost.com/software/qnx-pulse-studio-m49d2c
 - **Distinguishing Core:** Not a passive offline log parser and not a read-only LLM wrapper. It compiles a ~3,400-LOC C11 target agent and native CLI (`qnxpulse-ctl`) directly on QNX 8.0 (`qcc -Wall -Wextra`, 0 warnings), executes live microkernel experiments, enforces deterministic `PASS/FAIL` SLA gates, and exposes 9 active MCP tools.
 
 ## Verified Kernel Evidence (QNX 8.0 x86_64)
@@ -30,7 +31,7 @@ QNX Pulse Studio implements a closed `Measure -> Judge -> Fix` engineering loop 
 - [mcp/qnx-pulse-mcp.mjs](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/mcp/qnx-pulse-mcp.mjs): Zero-dependency MCP stdio server with 9 tools (target diagnostics, SLA gate evaluation, active stress triggers `1..15`, `.build` validation + Auto-Fix in JSON/SARIF 2.1.0, and `qnx_export_perfetto`).
 - [mcp/README.md](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/mcp/README.md): MCP tool schemas, client configuration, and agent usage examples.
 - [scripts/qnx-sla-gate.mjs](https://github.com/AdamBabinicz/qnx-pulse-studio/blob/main/scripts/qnx-sla-gate.mjs): Deterministic CI/CD SLA gate CLI (exit codes: `0 = PASS`, `1 = FAIL`, `2 = ERROR`).
-- [web/](https://github.com/AdamBabinicz/qnx-pulse-studio/tree/main/web): Next.js 16 + React 19 + Tailwind CSS cockpit with auto Offline Replay on cloud hosts, A/B trace comparison, Pulse Copilot, Perfetto trace export (`ui.perfetto.dev`), `.build` QNX 7->8 Auto-Fixer with LCS diff + SARIF 2.1.0, and EN/PL i18n.
+- [web/](https://github.com/AdamBabinicz/qnx-pulse-studio/tree/main/web): Next.js 16 + React 19 + Tailwind CSS cockpit with auto Offline Replay on cloud hosts, 4-step Incident Loop, A/B trace comparison, evidence-constrained Pulse Copilot (`E1-E3` + QNX API + C source path + patch snippet + Replay `Verify Fix -> SLA PASS`), Native QNX 8.0 Proof Strip, Perfetto trace export (`ui.perfetto.dev`), `.build` QNX 7->8 Auto-Fixer with LCS diff + SARIF 2.1.0, and EN/PL i18n.
 
 ## Documentation, Codelab & Reproducible Captures
 

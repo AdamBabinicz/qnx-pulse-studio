@@ -12,7 +12,7 @@ In this hands-on codelab, you will build, boot, instrument, and gate a complete 
 4. Run a live **Kernel Priority Inversion A/B Lab** (`PTHREAD_PRIO_NONE` vs `PTHREAD_PRIO_INHERIT` pinned to CPU 0) and prove **`~14x–15.81x` blocking speedup**.
 5. Close the **Measure -> Judge -> Fix** loop using the Next.js cockpit (**Pulse Copilot**, **Perfetto Trace JSON**, and **`.build` Auto-Fix Diff + SARIF 2.1.0**), the zero-dependency **SLA Gate CLI** (`scripts/qnx-sla-gate.mjs`), and the **9-tool MCP stdio server** (`mcp/qnx-pulse-mcp.mjs`).
 
-> **Zero-VM Quick Option (No QNX SDP / QEMU Installed):** Open **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)** and click **`Run Guided Tour (4 steps)`** in the Offline Replay banner, or run `node scripts/qnx-sla-gate.mjs --file samples/qnx8-baseline.json` locally using authentic traces captured from QEMU QNX 8.0 (Steps 6–8).
+> **Zero-VM Quick Option (No QNX SDP / QEMU Installed):** Open **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)** and click **`Run Incident Loop (4 steps)`** in the Offline Replay banner, or run `node scripts/qnx-sla-gate.mjs --file samples/qnx8-baseline.json` locally using authentic traces captured from QEMU QNX 8.0 (Steps 6–8).
 
 ---
 
@@ -164,7 +164,7 @@ Open **`http://localhost:3000`** (or **[https://qnxpulse.vercel.app](https://qnx
 **What You Should See on Screen:**
 
 - **Live Mode (`localhost:3000`):** Top status pill reads **`Connected`** (`1s` polling) and **Determinism SLA Gate** displays **`SLA PASS (4/4)`**.
-- **Cloud Zero-VM Mode (`qnxpulse.vercel.app`):** Top status pill automatically shows **`Offline Replay`**, an onboarding banner explains that authentic QNX 8.0 captures are loaded (`E3 Starvation + PI Lab`), and you can click **`Run Guided Tour (4 steps)`** or **`Load Baseline -> PASS`**.
+- **Cloud Zero-VM Mode (`qnxpulse.vercel.app`):** Top status pill automatically shows **`Offline Replay`**, an onboarding banner explains that authentic QNX 8.0 captures are loaded (`E3 Starvation + PI Lab`), and you can click **`Run Incident Loop (4 steps)`**, **`Load Baseline -> PASS`**, or **`Verify Fix -> SLA PASS`** inside Pulse Copilot.
 
 ![QNX Pulse Studio cockpit in Offline Replay mode showing A/B Trace Comparison, E3 starvation, Priority Inversion Lab 13.99x speedup, and Pulse Copilot](./docs/screenshots/02-vercel-replay-tour.png)
 
