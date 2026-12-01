@@ -123,6 +123,8 @@ qnxpulse-ctl --snapshot
   IPC avg=44.58 us | p99=352.00 us | devctl_calls=1
 ```
 
+![QNX 8.0 QEMU shell showing uname -a, /dev/qnxpulse Resource Manager, and qnxpulse-ctl --snapshot devctl ABI v1](./docs/screenshots/01-qemu-qnx8-cli.png)
+
 Notice `resmgr_reads` and `devctl_calls` increment on each call, and `pidin times` matches the nanosecond CPU times reported by `proc_and_slog.c`. You can also trigger load directly from QNX via shell write or `devctl()`:
 
 ```sh
@@ -163,6 +165,8 @@ Open **`http://localhost:3000`** (or **[https://qnxpulse.vercel.app](https://qnx
 
 - **Live Mode (`localhost:3000`):** Top status pill reads **`Connected`** (`1s` polling) and **Determinism SLA Gate** displays **`SLA PASS (4/4)`**.
 - **Cloud Zero-VM Mode (`qnxpulse.vercel.app`):** Top status pill automatically shows **`Offline Replay`**, an onboarding banner explains that authentic QNX 8.0 captures are loaded (`E3 Starvation + PI Lab`), and you can click **`Run Guided Tour (4 steps)`** or **`Load Baseline -> PASS`**.
+
+![QNX Pulse Studio cockpit in Offline Replay mode showing A/B Trace Comparison, E3 starvation, Priority Inversion Lab 13.99x speedup, and Pulse Copilot](./docs/screenshots/02-vercel-replay-tour.png)
 
 > **Boot Warmup Tip:** During OS boot under Windows QEMU TCG (`-Accel tcg`), host 15.6 ms timer ticks can cause 1-2 initial wakeup spikes. Click **Reset Target Counters** once the VM is idle to establish a clean baseline (`0` RT misses).
 
@@ -220,6 +224,8 @@ Open **`http://localhost:3000`** (or **[https://qnxpulse.vercel.app](https://qnx
 
 - Valid Chrome/Perfetto Trace JSON (`displayTimeUnit: "ns"`, `~38` multi-track `traceEvents` covering `qnx.ipc`, `qnx.pi_lab`, `MsgSendPulse`, `/dev/qnxpulse` `devctl_calls`, and `slog2`).
 
+![Perfetto UI displaying multi-track QNX 8.0 trace events for IPC latency, scheduler jitter, Priority Inversion Lab, and slog2](./docs/screenshots/04-perfetto-timeline.png)
+
 3. Switch to **Offline Replay** (or inspect **A/B Trace Comparison**) to compare `Baseline Nominal` (A) vs `E3 Starvation + PI Lab` (B) or upload custom captured JSON files.
 
 ### Experiment E: `.build` Static Auto-Fix, SARIF 2.1.0 & AI Assistant MCP Bridge
@@ -232,6 +238,10 @@ Open **`http://localhost:3000`** (or **[https://qnxpulse.vercel.app](https://qnx
 
 - Readiness Score upgrades from legacy errors (`4` findings) to **`100 / 100` (`valid: true`, `0` errors/warnings)**.
 - Optionally connect VS Code Copilot / Claude Code / Gemini CLI to `mcp/qnx-pulse-mcp.mjs` (see [`mcp/README.md`](./mcp/README.md)) and ask your AI assistant to run `qnx_copilot_diagnose`, `qnx_export_perfetto`, or `qnx_run_prio_inversion_lab`.
+
+![QNX 8.0 .build Static Analyzer and Auto-Fix diff preview upgrading legacy QNX 7 directives](./docs/screenshots/05-build-autofix-diff.png)
+
+![GitHub Security Code Scanning tab showing uploaded SARIF 2.1.0 findings from QNX Pulse Studio .build Static Analyzer](./docs/screenshots/06-github-sarif-security.png)
 
 ---
 

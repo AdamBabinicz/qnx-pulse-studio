@@ -1,4 +1,4 @@
-# QNX Pulse Studio
+# QNX Pulse Studio — Active `/dev/qnxpulse` Kernel Agent, SLA Gate & MCP Workbench
 
 **Closed-Loop Real-Time Determinism Workbench, Active `/dev/qnxpulse` Kernel Agent, AI/MCP Bridge & `.build` Auto-Migrator for QNX Neutrino RTOS 8.0**
 
@@ -9,6 +9,18 @@ Built for **QNX Global Hackathon 2026** (_Developer Tooling & Host Tools_ · _Be
 - **Agent-Readable Index:** **[llms.txt](./llms.txt)**
 
 QNX Pulse Studio pairs a ~3,400-LOC native C11 target agent (`qnx-pulse-agent`) and `devctl()` CLI (`qnxpulse-ctl`) running directly inside **QNX Neutrino 8.0** with a **Next.js 16** host cockpit, a zero-dependency **CI SLA Gate CLI**, and a **9-tool Model Context Protocol (MCP)** stdio server. Unlike passive offline log parsers or read-only terminal wrappers, Pulse Studio **actively executes live microkernel experiments**, enforces deterministic `PASS/FAIL` SLA gates, exports **Perfetto** and **SARIF 2.1.0** artifacts, auto-fixes legacy QNX 7 `.build` files, and lets judges explore authentic QNX 8.0 kernel captures in the browser with zero local setup.
+
+---
+
+## Visual Showcase (QNX 8.0 QEMU, Cockpit, Perfetto & SARIF 2.1.0)
+
+| Live QNX 8.0 Target (`/dev/qnxpulse` + `devctl()` ABI v1) | Next.js Cockpit (Offline Replay, E3, PI Lab `13.99x` & Copilot) |
+| :---: | :---: |
+| ![QNX 8.0 QEMU shell showing /dev/qnxpulse and qnxpulse-ctl --snapshot](./docs/screenshots/01-qemu-qnx8-cli.png) | ![QNX Pulse Studio cockpit showing Offline Replay, A/B compare, E3 starvation, Priority Inversion Lab 13.99x, and Copilot](./docs/screenshots/02-vercel-replay-tour.png) |
+
+| Perfetto Multi-Track Timeline (`ui.perfetto.dev`) | QNX 8.0 `.build` Auto-Fix Diff | GitHub Code Scanning (`SARIF 2.1.0`) |
+| :---: | :---: | :---: |
+| ![Perfetto multi-track timeline showing QNX IPC bursts, scheduler jitter, PI Lab and slog2](./docs/screenshots/04-perfetto-timeline.png) | ![QNX 8.0 .build Static Analyzer & Auto-Fix diff preview](./docs/screenshots/05-build-autofix-diff.png) | ![GitHub Security Code Scanning tab showing SARIF 2.1.0 findings from QNX Pulse Studio](./docs/screenshots/06-github-sarif-security.png) |
 
 ---
 
@@ -228,7 +240,7 @@ All checks run automatically in [`.github/workflows/ci.yml`](./.github/workflows
 | **Priority Inversion Lab (`PRIO_NONE` -> `INHERIT`)** | **`150.46 ms` -> `9.51 ms` (`15.81x` speedup)**                                                     | [docs/EVIDENCE.md](./docs/EVIDENCE.md) |
 | **IPC Fault Stall Detection (`POST /api/fault`)**     | P99 spikes to **`17.75 ms`**, CLI SLA Gate returns `exit 1`                                         | `samples/qnx8-fault-stall.json`        |
 
-Full dataset, hardware counters, and Non-Commercial SDP caveats are documented in **[docs/EVIDENCE.md](./docs/EVIDENCE.md)**.
+Full dataset, hardware counters, **QEMU TCG vs. bare-metal WCET methodology notes**, and Non-Commercial SDP caveats are documented in **[docs/EVIDENCE.md](./docs/EVIDENCE.md)**.
 
 ---
 
@@ -236,6 +248,7 @@ Full dataset, hardware counters, and Non-Commercial SDP caveats are documented i
 
 - `PULSE_API_TOKEN`: Optional shared secret on the QNX target agent (`X-Pulse-Token` header) mirrored by `PULSE_API_TOKEN` in `web/` (`process.env`).
 - `PULSE_BIND_ADDR`: Optional bind IP for the QNX HTTP server (defaults to `0.0.0.0` for QEMU port forwarding).
+- `QNX_ALLOWED_TARGETS`: Optional comma-separated allowlist of remote hostnames/ports for the Next.js `/api/qnx` proxy (restricted by default to loopback and private RFC1918 LAN IPv4 addresses).
 
 ---
 
