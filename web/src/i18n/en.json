@@ -122,28 +122,28 @@
     "checkRtJitterMax": "RT Max Jitter"
   },
   "tour": {
-    "startBtn": "Run Guided Tour (4 steps)",
-    "stepPrefix": "Guided Tour",
+    "startBtn": "Run Incident Loop (4 steps)",
+    "stepPrefix": "Incident Loop",
     "prevBtn": "Previous",
     "nextBtn": "Next Step",
     "finishBtn": "Finish Tour",
     "closeBtn": "Close",
     "steps": {
-      "baseline": {
-        "title": "1. Measure Nominal Baseline (PASS 4/4)",
-        "body": "Clean QNX 8.0 MsgSend/MsgReply loop measured via ClockCycles(): P50 <= 30 us, P99 = 120 us, and 0 missed real-time deadlines. The SLA Gate confirms 4/4 checks PASS."
+      "fault": {
+        "title": "1. Detect Real-Time Failure (17.75 ms P99 · SLA FAIL)",
+        "body": "An IPC handler stall pushes P99 to 17.75 ms and trips SLA FAIL (2/4). Pulse Copilot isolates the stall using E1-E3 telemetry evidence and points to MsgReply() in qnx-agent/src/ipc_bench.c."
       },
       "stress": {
-        "title": "2. Prove E3 Starvation & Priority Inheritance (13.99x)",
-        "body": "Under E3 CPU contention, SCHED_FIFO (20) keeps 0 deadline misses while SCHED_OTHER (9) starves. In the CPU-pinned PI Lab, PTHREAD_PRIO_INHERIT cuts blocking from ~151 ms to ~10.8 ms."
+        "title": "2. Reproduce E3 Contention & PI Lab (13.99x Speedup)",
+        "body": "Under 100% CPU contention, SCHED_FIFO (20) holds 0/827 misses while SCHED_OTHER starves (359/826). PTHREAD_PRIO_INHERIT drops mutex blocking from 151.3 ms to 10.8 ms."
       },
-      "fault": {
-        "title": "3. Catch 15 ms Fault Stall & Diagnose with Copilot",
-        "body": "Injecting a 15 ms IPC handler stall immediately trips SLA FAIL (2/4) on P99 and EWMA. Pulse Copilot correlates the anomaly with actionable C remediation and Perfetto trace export."
+      "baseline": {
+        "title": "3. Verify Fix -> SLA PASS (4/4 Checks Green)",
+        "body": "After clearing the stall and applying PTHREAD_PRIO_INHERIT + SCHED_FIFO, ClockCycles() confirms P50 = 20.0 us, P99 = 120.0 us, 0 misses, and SLA PASS (4/4)."
       },
       "validator": {
-        "title": "4. Auto-Fix Legacy QNX 7 .build Files & Export SARIF 2.1.0",
-        "body": "Paste or load a legacy QNX 7 buildfile (io-pkt, /system/xbin, perms=0777) to see 11 static rules, LCS diff preview, one-click QNX 8.0 Auto-Fix, and GitHub SARIF 2.1.0 export."
+        "title": "4. Prevent Regressions (.build Auto-Fix & SARIF 2.1.0)",
+        "body": "Upgrade legacy QNX 7 buildfiles (io-pkt, /system/xbin, 0777) in one click with LCS diff preview, QNX 8.0 io-sock migration, and GitHub Code Scanning SARIF 2.1.0."
       }
     }
   },
@@ -184,7 +184,12 @@
         "detail": "IPC P50/P99/EWMA and SCHED_FIFO periodic execution are within nominal RT bounds.",
         "recommendation": "Export trace JSON or run PI A/B Lab / E3 Starvation to stress-test isolation."
       }
-    }
+    },
+    "evidenceLabel": "Observed Evidence",
+    "qnxApiLabel": "QNX API",
+    "sourceLabel": "Source",
+    "patchLabel": "Suggested C Fix",
+    "replayVerifyBtn": "Verify Fix -> SLA PASS (Baseline)"
   },
   "replay": {
     "title": "Offline Trace Replay & A/B Compare",
@@ -321,6 +326,21 @@
       "title": "Modern QNX 8.0 io-sock stack detected",
       "detail": "Buildfile uses QNX 8.0 io-sock networking architecture.",
       "suggestion": "Verify 'waitfor /dev/socket' before invoking ifconfig or starting network daemons."
+    }
+  },
+  "proof": {
+    "title": "Native QNX 8.0 Kernel & Tooling Proof",
+    "subtitle": "Every claim maps directly to QNX Neutrino 8.0 C11 source, devctl ABI, and CI artifacts",
+    "badge": "QNX 8.0.0",
+    "items": {
+      "resmgr": "Resource Manager (/dev/qnxpulse)",
+      "devctl": "devctl() ABI v1 (288B)",
+      "ipc": "MsgSend / MsgReply + Pulses",
+      "clock": "Hardware ClockCycles()",
+      "sched": "SCHED_FIFO vs SCHED_OTHER",
+      "pi": "PTHREAD_PRIO_INHERIT",
+      "proc": "/proc DCMD_PROC_INFO + slog2f",
+      "mcp": "9-Tool MCP + SARIF 2.1.0"
     }
   }
 }

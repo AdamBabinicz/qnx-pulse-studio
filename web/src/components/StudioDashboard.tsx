@@ -41,11 +41,11 @@ import {
 } from "./ReplayComparePanel";
 import { TopBar, type StudioTab } from "./TopBar";
 
-type TourStepId = "baseline" | "stress" | "fault" | "validator";
+type TourStepId = "fault" | "stress" | "baseline" | "validator";
 const TOUR_STEP_IDS: readonly TourStepId[] = [
-  "baseline",
-  "stress",
   "fault",
+  "stress",
+  "baseline",
   "validator",
 ];
 

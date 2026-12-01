@@ -122,28 +122,28 @@
     "checkRtJitterMax": "Maks. jitter RT"
   },
   "tour": {
-    "startBtn": "Uruchom Guided Tour (4 kroki)",
-    "stepPrefix": "Przewodnik",
+    "startBtn": "Odtwórz pętlę incydentu (4 kroki)",
+    "stepPrefix": "Pętla incydentu",
     "prevBtn": "Poprzedni",
     "nextBtn": "Następny krok",
     "finishBtn": "Zakończ przewodnik",
     "closeBtn": "Zamknij",
     "steps": {
-      "baseline": {
-        "title": "1. Pomiar czystej bazy (PASS 4/4)",
-        "body": "Czysta pętla QNX 8.0 MsgSend/MsgReply mierzona przez ClockCycles(): P50 <= 30 us, P99 = 120 us i 0 przekroczeń deadline RT. Bramka SLA potwierdza 4/4 PASS."
+      "fault": {
+        "title": "1. Wykryj awarię Real-Time (P99 17.75 ms · SLA FAIL)",
+        "body": "Zastój handlera IPC podnosi P99 do 17.75 ms i uruchamia SLA FAIL (2/4). Pulse Copilot izoluje zastój dowodami E1-E3 i wskazuje MsgReply() w qnx-agent/src/ipc_bench.c."
       },
       "stress": {
-        "title": "2. Dowód głodzenia E3 i Priority Inheritance (13.99x)",
-        "body": "Pod obciążeniem E3 wątek SCHED_FIFO (20) utrzymuje 0 błędów, a SCHED_OTHER (9) głoduje. W teście PI Lab na CPU 0 PTHREAD_PRIO_INHERIT skraca blokadę z ~151 ms do ~10.8 ms."
+        "title": "2. Odtwórz rywalizację E3 i PI Lab (13.99x przyspieszenia)",
+        "body": "Przy 100% obciążenia CPU wątek SCHED_FIFO (20) ma 0/827 błędów, gdy SCHED_OTHER głoduje (359/826). PTHREAD_PRIO_INHERIT skraca blokadę muteksu ze 151.3 ms do 10.8 ms."
       },
-      "fault": {
-        "title": "3. Wykrycie zastoju 15 ms i diagnoza Copilot",
-        "body": "Wstrzyknięcie opóźnień 15 ms w handlerze IPC natychmiast uruchamia SLA FAIL (2/4) na P99 i EWMA. Pulse Copilot dobiera rekomendacje w C oraz eksport Perfetto."
+      "baseline": {
+        "title": "3. Zweryfikuj poprawkę -> SLA PASS (4/4)",
+        "body": "Po usunięciu zastoju i zastosowaniu PTHREAD_PRIO_INHERIT + SCHED_FIFO licznik ClockCycles() potwierdza P50 = 20.0 us, P99 = 120.0 us, 0 błędów i SLA PASS (4/4)."
       },
       "validator": {
-        "title": "4. Auto-Fix plików .build QNX 7->8 i eksport SARIF 2.1.0",
-        "body": "Załaduj starszy plik QNX 7 (io-pkt, /system/xbin, perms=0777), aby zobaczyć 11 reguł statycznych, podgląd diff LCS, automatyczną naprawę dla QNX 8.0 i eksport SARIF 2.1.0."
+        "title": "4. Zapobiegaj regresjom (.build Auto-Fix i SARIF 2.1.0)",
+        "body": "Zaktualizuj stare pliki QNX 7 (io-pkt, /system/xbin, 0777) jednym kliknięciem z podglądem diff LCS, migracją do io-sock oraz eksportem SARIF 2.1.0 dla GitHub Code Scanning."
       }
     }
   },
@@ -184,7 +184,12 @@
         "detail": "IPC P50/P99/EWMA oraz okresowe wykonanie SCHED_FIFO mieszczą się w limitach RT.",
         "recommendation": "Wyeksportuj ślad JSON lub uruchom PI A/B Lab / głodzenie E3, aby przetestować izolację pod obciążeniem."
       }
-    }
+    },
+    "evidenceLabel": "Zebrane dowody",
+    "qnxApiLabel": "QNX API",
+    "sourceLabel": "Źródło",
+    "patchLabel": "Sugerowana poprawka w C",
+    "replayVerifyBtn": "Zweryfikuj poprawkę -> SLA PASS (Baza)"
   },
   "replay": {
     "title": "Replay offline i porównanie A/B śladów",
@@ -321,6 +326,21 @@
       "title": "Wykryto nowoczesny stos sieciowy QNX 8.0 io-sock",
       "detail": "Plik build używa architektury sieciowej QNX 8.0 io-sock.",
       "suggestion": "Zweryfikuj obecność 'waitfor /dev/socket' przed wywołaniem ifconfig lub daemonów sieciowych."
+    }
+  },
+  "proof": {
+    "title": "Dowód natywnych technologii QNX 8.0",
+    "subtitle": "Każda metryka łączy się bezpośrednio z kodem C11 QNX Neutrino 8.0, devctl ABI i artefaktami CI",
+    "badge": "QNX 8.0.0",
+    "items": {
+      "resmgr": "Resource Manager (/dev/qnxpulse)",
+      "devctl": "devctl() ABI v1 (288B)",
+      "ipc": "MsgSend / MsgReply i Pulses",
+      "clock": "Sprzętowy ClockCycles()",
+      "sched": "SCHED_FIFO vs SCHED_OTHER",
+      "pi": "PTHREAD_PRIO_INHERIT",
+      "proc": "/proc DCMD_PROC_INFO i slog2f",
+      "mcp": "9-Tool MCP i SARIF 2.1.0"
     }
   }
 }

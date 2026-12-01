@@ -155,6 +155,10 @@ export interface CopilotFinding {
     | "healthy";
   severity: "critical" | "warning" | "info" | "ok";
   metricSummary: string;
+  evidence: string[];
+  qnxApi: string;
+  sourcePath: string;
+  fixSnippet?: string;
   actionType: CopilotActionType;
 }
 

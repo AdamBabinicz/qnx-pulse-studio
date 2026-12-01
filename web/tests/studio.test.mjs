@@ -277,6 +277,17 @@ test("diagnoseTelemetry flags E3 starvation, PI Lab, IPC stall, and healthy base
       pl.copilot.findings[finding.id],
       `Missing pl copilot finding ${finding.id}`,
     );
+    assert.ok(
+      Array.isArray(finding.evidence) && finding.evidence.length >= 2,
+      `Missing evidence chain for ${finding.id}`,
+    );
+    assert.ok(finding.qnxApi && finding.qnxApi.length > 0);
+    assert.ok(finding.sourcePath && finding.sourcePath.length > 0);
+    assert.equal(
+      fs.existsSync(path.join(webRoot, "..", finding.sourcePath)),
+      true,
+      `Referenced C source does not exist: ${finding.sourcePath}`,
+    );
   }
 });
 

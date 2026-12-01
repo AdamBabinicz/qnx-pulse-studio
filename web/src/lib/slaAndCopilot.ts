@@ -78,16 +78,27 @@ export function diagnoseTelemetry(telemetry: QnxTelemetry): CopilotFinding[] {
   const p50 = telemetry.ipc.p50_us ?? telemetry.ipc.min_us ?? 0;
   const p99 = telemetry.ipc.p99_us ?? 0;
   const ewma = telemetry.ipc.ewma_us ?? telemetry.ipc.avg_us ?? 0;
+  const devctlCount = telemetry.devctl_calls ?? 0;
 
   if (
     telemetry.fault_injected ||
     (p99 > 1000 && p99 > Math.max(p50, 1) * 10) ||
     ewma > 500
   ) {
+    const tailRatio = (p99 / Math.max(p50, 1)).toFixed(0);
     findings.push({
       id: "ipcStall",
       severity: "critical",
       metricSummary: `P50=${fmtUsCompact(p50)} -> P99=${fmtUsCompact(p99)} (EWMA ${fmtUsCompact(ewma)})`,
+      evidence: [
+        `E1: IPC P99=${fmtUsCompact(p99)} (${tailRatio}x above P50 ${fmtUsCompact(p50)}, limit 500.0us)`,
+        `E2: IPC EWMA=${fmtUsCompact(ewma)} (fault_injected=${String(telemetry.fault_injected)})`,
+        `E3: /dev/qnxpulse samples=${telemetry.ipc.samples}, devctl_calls=${devctlCount}`,
+      ],
+      qnxApi: "MsgSend() / MsgReceive() / MsgReply()",
+      sourcePath: "qnx-agent/src/ipc_bench.c",
+      fixSnippet:
+        "- usleep(15000); /* blocking handler stall */\n+ MsgReply(rcvid, EOK, &rep, sizeof(rep)); /* non-blocking fast path */",
       actionType: telemetry.fault_injected ? "clearFault" : "resetStats",
     });
   }
@@ -95,12 +106,21 @@ export function diagnoseTelemetry(telemetry: QnxTelemetry): CopilotFinding[] {
   const rtMiss = telemetry.scheduler.rt_deadline_misses ?? 0;
   const rtPeriods = telemetry.scheduler.rt_periods ?? 0;
   const rtMax = telemetry.scheduler.rt_jitter_max_us ?? 0;
+  const rtPrio = telemetry.scheduler.rt_priority;
 
   if (rtMiss > 0) {
     findings.push({
       id: "rtOverrun",
       severity: "critical",
       metricSummary: `FIFO misses=${rtMiss}/${rtPeriods}, max=${fmtUsCompact(rtMax)}`,
+      evidence: [
+        `E1: SCHED_FIFO (prio ${rtPrio}) missed ${rtMiss}/${rtPeriods} periods`,
+        `E2: Max wakeup jitter=${fmtUsCompact(rtMax)} (SLA limit 10.0ms)`,
+      ],
+      qnxApi: "ClockCycles() / timer_create(CLOCK_MONOTONIC)",
+      sourcePath: "qnx-agent/src/ipc_bench.c",
+      fixSnippet:
+        "struct sched_param sp = { .sched_priority = 20 };\npthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);",
       actionType: "resetStats",
     });
   }
@@ -108,12 +128,22 @@ export function diagnoseTelemetry(telemetry: QnxTelemetry): CopilotFinding[] {
   const normMiss = telemetry.scheduler.norm_deadline_misses ?? 0;
   const normPeriods = telemetry.scheduler.norm_periods ?? 0;
   const normMax = telemetry.scheduler.norm_jitter_max_us ?? 0;
+  const normPrio = telemetry.scheduler.norm_priority;
 
   if (normMiss > 0 && rtMiss === 0) {
     findings.push({
       id: "otherStarvation",
       severity: "warning",
       metricSummary: `OTHER misses=${normMiss}/${normPeriods} (max ${fmtUsCompact(normMax)}) vs FIFO=0`,
+      evidence: [
+        `E1: SCHED_OTHER (prio ${normPrio}) misses=${normMiss}/${normPeriods}, max=${fmtUsCompact(normMax)}`,
+        `E2: SCHED_FIFO (prio ${rtPrio}) misses=0/${rtPeriods} under identical CPU load`,
+        `E3: stress_active=${String(telemetry.stress_active)} (prio=${telemetry.stress_priority ?? 9})`,
+      ],
+      qnxApi: "sched_setscheduler(..., SCHED_FIFO) / ThreadCtl()",
+      sourcePath: "qnx-agent/src/ipc_bench.c",
+      fixSnippet:
+        "- pthread_setschedparam(tid, SCHED_OTHER, &low_sp);\n+ pthread_setschedparam(tid, SCHED_FIFO, &rt_prio20_sp);",
       actionType: "resetStats",
     });
   }
@@ -126,6 +156,15 @@ export function diagnoseTelemetry(telemetry: QnxTelemetry): CopilotFinding[] {
         id: "prioInversion",
         severity: "info",
         metricSummary: `PRIO_NONE=${fmtUsCompact(pi.none_us)} -> PRIO_INHERIT=${fmtUsCompact(pi.inherit_us)} (${speedup.toFixed(1)}x)`,
+        evidence: [
+          `E1: PTHREAD_PRIO_NONE blocked High (22) for ${fmtUsCompact(pi.none_us)}`,
+          `E2: PTHREAD_PRIO_INHERIT reduced block to ${fmtUsCompact(pi.inherit_us)} (${speedup.toFixed(2)}x speedup)`,
+          `E3: CPU-0 pinned Medium (15) preemption verified across ${pi.runs} lab run(s)`,
+        ],
+        qnxApi: "pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)",
+        sourcePath: "qnx-agent/src/ipc_bench.c",
+        fixSnippet:
+          "- pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_NONE);\n+ pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT);",
         actionType: "runPrioLab",
       });
     }
@@ -140,6 +179,12 @@ export function diagnoseTelemetry(telemetry: QnxTelemetry): CopilotFinding[] {
       id: "highProcessCpu",
       severity: "info",
       metricSummary: `${hotProc.name} (pid ${hotProc.pid}): ${(hotProc.cpu_pct ?? 0).toFixed(1)}% CPU`,
+      evidence: [
+        `E1: pid=${hotProc.pid} (${hotProc.name}) cpu=${(hotProc.cpu_pct ?? 0).toFixed(1)}%`,
+        `E2: policy=${hotProc.policy} prio=${hotProc.priority} threads=${hotProc.threads}`,
+      ],
+      qnxApi: "devctl(fd, DCMD_PROC_INFO, &info, ...)",
+      sourcePath: "qnx-agent/src/proc_and_slog.c",
       actionType: "none",
     });
   }
@@ -149,6 +194,13 @@ export function diagnoseTelemetry(telemetry: QnxTelemetry): CopilotFinding[] {
       id: "healthy",
       severity: "ok",
       metricSummary: `IPC P99=${fmtUsCompact(p99)}, RT misses=${rtMiss}/${rtPeriods}`,
+      evidence: [
+        `E1: IPC P50=${fmtUsCompact(p50)}, P99=${fmtUsCompact(p99)}, EWMA=${fmtUsCompact(ewma)}`,
+        `E2: SCHED_FIFO misses=${rtMiss}/${rtPeriods}, max_jitter=${fmtUsCompact(rtMax)}`,
+        `E3: /dev/qnxpulse reads=${telemetry.resmgr_reads}, devctl_calls=${devctlCount}`,
+      ],
+      qnxApi: "ClockCycles() + /dev/qnxpulse devctl() ABI v1",
+      sourcePath: "qnx-agent/src/resmgr.c",
       actionType: "none",
     });
   }
