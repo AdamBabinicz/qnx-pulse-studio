@@ -26,6 +26,9 @@ jobs:
   tooling-and-sla-checks:
     name: SLA Gate CLI & MCP Server Checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -47,21 +50,54 @@ jobs:
             exit 1
           fi
 
-      - name: Smoke test MCP stdio server (Copilot, Perfetto, SARIF 2.1.0)
+      - name: Smoke test MCP stdio server & export Perfetto + SARIF 2.1.0 artifacts
         run: |
-          OUT=$(printf '%s\n' \
+          printf '%s\n' \
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
             '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
             '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"qnx_copilot_diagnose","arguments":{"sampleName":"stress"}}}' \
             '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"qnx_export_perfetto","arguments":{"sampleName":"stress"}}}' \
-            '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"qnx_validate_and_fix_build","arguments":{"content":"[+script] .script = {\nio-pkt-v6-hc -d e1000\n}","autoFix":true,"format":"sarif"}}}' \
-            | node mcp/qnx-pulse-mcp.mjs)
-          echo "$OUT" | grep -q '"protocolVersion":"2024-11-05"'
-          echo "$OUT" | grep -q 'qnx_run_prio_inversion_lab'
-          echo "$OUT" | grep -q 'qnx_export_perfetto'
-          echo "$OUT" | grep -q 'prioInversion'
-          echo "$OUT" | grep -q 'displayTimeUnit'
-          echo "$OUT" | grep -q 'sarif-2.1.0'
+            '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"qnx_validate_and_fix_build","arguments":{"content":"[+script] .script = {\nio-pkt-v6-hc -d e1000\n}","autoFix":false,"format":"sarif"}}}' \
+            '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"qnx_validate_and_fix_build","arguments":{"content":"[+script] .script = {\nio-pkt-v6-hc -d e1000\n}","autoFix":true,"format":"sarif"}}}' \
+            | node mcp/qnx-pulse-mcp.mjs > /tmp/mcp-out.jsonl
+
+          grep -q '"protocolVersion":"2024-11-05"' /tmp/mcp-out.jsonl
+          grep -q 'qnx_run_prio_inversion_lab' /tmp/mcp-out.jsonl
+          grep -q 'qnx_export_perfetto' /tmp/mcp-out.jsonl
+          grep -q 'prioInversion' /tmp/mcp-out.jsonl
+          grep -q 'displayTimeUnit' /tmp/mcp-out.jsonl
+          grep -q 'sarif-2.1.0' /tmp/mcp-out.jsonl
+
+          mkdir -p qnx-artifacts
+          node -e '
+            const fs = require("fs");
+            const lines = fs.readFileSync("/tmp/mcp-out.jsonl", "utf8").trim().split("\n").map((l) => JSON.parse(l));
+            const byId = new Map(lines.map((m) => [m.id, m]));
+            const perfetto = JSON.parse(byId.get(4).result.content[0].text);
+            const preFixSarif = JSON.parse(byId.get(5).result.content[0].text);
+            const postFixSarif = JSON.parse(byId.get(6).result.content[0].text);
+            if (!Array.isArray(perfetto.traceEvents) || perfetto.traceEvents.length === 0) throw new Error("Empty Perfetto trace");
+            if (preFixSarif.version !== "2.1.0" || preFixSarif.runs[0].results.length < 2) throw new Error("Expected pre-fix SARIF findings");
+            if (postFixSarif.version !== "2.1.0") throw new Error("Invalid post-fix SARIF");
+            fs.writeFileSync("qnx-artifacts/qnx-stress.perfetto.json", JSON.stringify(perfetto, null, 2));
+            fs.writeFileSync("qnx-artifacts/qnx-build-audit.sarif", JSON.stringify(preFixSarif, null, 2));
+            console.log("Exported Perfetto events:", perfetto.traceEvents.length, "| SARIF results:", preFixSarif.runs[0].results.length, "-> post-fix:", postFixSarif.runs[0].results.length);
+          '
+
+      - name: Upload Perfetto & SARIF 2.1.0 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: qnx-pulse-telemetry-and-sarif
+          path: qnx-artifacts/
+          retention-days: 14
+
+      - name: Upload SARIF 2.1.0 to GitHub Code Scanning
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: qnx-artifacts/qnx-build-audit.sarif
+          category: qnx-build-validator
 
   web-checks:
     name: Web Studio Tests, Lint & Build
