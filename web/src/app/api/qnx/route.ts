@@ -3,17 +3,86 @@ import type { QnxProxyPayload, QnxTelemetry } from "@/types/qnx";
 
 const DEFAULT_QNX_TARGET = "http://127.0.0.1:8080";
 
+function getConfiguredAllowlist(): string[] {
+  const raw = process.env.QNX_ALLOWED_TARGETS ?? "";
+  return raw
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 function normalizeTargetUrl(raw: string | null | undefined): string | null {
   const candidate = (raw ?? "").trim() || DEFAULT_QNX_TARGET;
+  let parsed: URL;
   try {
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return null;
-    }
-    return `${parsed.protocol}//${parsed.host}`;
+    parsed = new URL(candidate);
   } catch {
     return null;
   }
+
+  if (parsed.username || parsed.password) {
+    return null;
+  }
+
+  let safeProtocol: "http:" | "https:" | null = null;
+  if (parsed.protocol === "http:") {
+    safeProtocol = "http:";
+  } else if (parsed.protocol === "https:") {
+    safeProtocol = "https:";
+  }
+  if (!safeProtocol) {
+    return null;
+  }
+
+  let safePort = "";
+  if (parsed.port !== "") {
+    const portNum = Number(parsed.port);
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+      return null;
+    }
+    safePort = `:${portNum}`;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  let safeHost: string | null = null;
+
+  if (host === "127.0.0.1") {
+    safeHost = "127.0.0.1";
+  } else if (host === "localhost") {
+    safeHost = "localhost";
+  } else if (host === "[::1]" || host === "::1") {
+    safeHost = "[::1]";
+  } else {
+    const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    if (ipv4) {
+      const o1 = Number(ipv4[1]);
+      const o2 = Number(ipv4[2]);
+      const o3 = Number(ipv4[3]);
+      const o4 = Number(ipv4[4]);
+      const validOctets = [o1, o2, o3, o4].every((n) => n >= 0 && n <= 255);
+      const isRfc1918 =
+        o1 === 10 ||
+        (o1 === 172 && o2 >= 16 && o2 <= 31) ||
+        (o1 === 192 && o2 === 168);
+      if (validOctets && isRfc1918) {
+        safeHost = `${o1}.${o2}.${o3}.${o4}`;
+      }
+    }
+  }
+
+  if (!safeHost) {
+    const allowlist = getConfiguredAllowlist();
+    const hostWithPort = `${host}${safePort}`;
+    const matched = allowlist.find(
+      (entry) => entry === host || entry === hostWithPort,
+    );
+    if (matched) {
+      return `${safeProtocol}//${matched}`;
+    }
+    return null;
+  }
+
+  return `${safeProtocol}//${safeHost}${safePort}`;
 }
 
 export async function GET(req: NextRequest) {
@@ -26,7 +95,8 @@ export async function GET(req: NextRequest) {
       targetUrl: rawTarget ?? "",
       fetchedAtMs: Date.now(),
       rttMs: 0,
-      error: "Invalid target URL. Use http://host:port",
+      error:
+        "Invalid or disallowed target URL. Use localhost, 127.0.0.1, or a private LAN IPv4 (http://host:port).",
     };
     return NextResponse.json(invalidPayload, { status: 400 });
   }
@@ -35,6 +105,7 @@ export async function GET(req: NextRequest) {
   try {
     const res = await fetch(`${targetUrl}/api/telemetry`, {
       cache: "no-store",
+      redirect: "manual",
       signal: AbortSignal.timeout(1800),
     });
 
@@ -98,7 +169,7 @@ export async function POST(req: NextRequest) {
   const targetUrl = normalizeTargetUrl(body.target);
   if (!targetUrl) {
     return NextResponse.json(
-      { ok: false, error: "Invalid target URL" },
+      { ok: false, error: "Invalid or disallowed target URL" },
       { status: 400 },
     );
   }
@@ -140,6 +211,7 @@ export async function POST(req: NextRequest) {
       method: "POST",
       headers,
       cache: "no-store",
+      redirect: "manual",
       signal: AbortSignal.timeout(3000),
     });
     const data = (await res.json()) as Record<string, unknown>;

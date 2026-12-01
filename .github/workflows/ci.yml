@@ -10,6 +10,8 @@ jobs:
   c-unit-tests:
     name: QNX Agent Stats Unit Tests (C)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -103,6 +105,8 @@ jobs:
   web-checks:
     name: Web Studio Tests, Lint & Build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: web
