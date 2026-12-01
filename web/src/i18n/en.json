@@ -1,7 +1,7 @@
 {
   "app": {
     "title": "QNX Pulse Studio",
-    "subtitle": "Host Telemetry Cockpit & Buildfile Validator for QNX 8.0",
+    "subtitle": "Detect → Diagnose → Fix → Verify → Prove for QNX 8.0",
     "badge": "QNX SDP 8.0"
   },
   "nav": {

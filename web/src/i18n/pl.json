@@ -1,7 +1,7 @@
 {
   "app": {
     "title": "QNX Pulse Studio",
-    "subtitle": "Kokpit telemetrii hosta i walidator plików .build dla QNX 8.0",
+    "subtitle": "Wykryj → Zdiagnozuj → Napraw → Zweryfikuj → Udowodnij (QNX 8.0)",
     "badge": "QNX SDP 8.0"
   },
   "nav": {

@@ -33,7 +33,7 @@ Real-time bugs rarely fail cleanly in unit tests—they surface under CPU conten
 - **Medical Devices (IEC 62304):** Produce repeatable, auditable evidence bundles (`JSON captures` + `Perfetto timelines` + `SARIF 2.1.0` reports) proving that life-critical control loops sustain **0 missed deadlines** under 100% background CPU load.
 - **Robotics & Industrial Motion Control:** Isolate deterministic actuator loops (`SCHED_FIFO >= 20`, `ThreadCtl(_NTO_TCTL_RUNMASK)`) from telemetry, vision, or logging workers without guesswork.
 
-### The 10-Minute Debug Story (From Field Ticket to Proven Fix)
+### From Real-Time Failure to Verified Fix in 10 Minutes
 
 1. **The Ticket:** A robotics/ADAS team reports sporadic frame drops and sluggish command response whenever background `slog2`/network logging spikes.
 2. **Measure (Minutes 0–3):** Launching QNX Pulse Studio (`qnxpulse-ctl` / Web Cockpit) and triggering **E3 CPU Contention** + the **Kernel Priority Inversion Lab** reproduces the failure immediately: unprivileged `SCHED_OTHER (9)` suffers **`354 / 602` deadline misses (`3.54 s` stall)** while a cross-priority mutex blocks a high-priority thread for **`150.46 ms`**.

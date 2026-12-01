@@ -60,12 +60,21 @@ function isLocalBrowserHost(hostname: string): boolean {
   );
 }
 
-export function StudioDashboard() {
+interface StudioDashboardProps {
+  initialDataSource?: DataSourceMode;
+}
+
+export function StudioDashboard({
+  initialDataSource = "live",
+}: StudioDashboardProps) {
   const [locale, setLocale] = useState<LocaleCode>("en");
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [activeTab, setActiveTab] = useState<StudioTab>("telemetry");
-  const [dataSource, setDataSource] = useState<DataSourceMode>("live");
-  const [modeResolved, setModeResolved] = useState<boolean>(false);
+  const [dataSource, setDataSource] =
+    useState<DataSourceMode>(initialDataSource);
+  const [modeResolved, setModeResolved] = useState<boolean>(
+    initialDataSource === "replay",
+  );
   const [targetUrl, setTargetUrl] = useState<string>(DEFAULT_TARGET_URL);
   const [pollingPaused, setPollingPaused] = useState<boolean>(false);
   const [telemetry, setTelemetry] = useState<QnxTelemetry | null>(null);
@@ -80,13 +89,40 @@ export function StudioDashboard() {
     useState<TelemetrySampleEnvelope | null>(null);
   const [tourStep, setTourStep] = useState<number | null>(null);
 
-  const initialModeResolvedRef = useRef<boolean>(false);
+  const initialModeResolvedRef = useRef<boolean>(
+    initialDataSource === "replay",
+  );
 
   const dict = getDictionary(locale);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const params = new URLSearchParams(window.location.search);
+      const presetParam = params.get("preset");
+      if (
+        presetParam === "baseline" ||
+        presetParam === "stress" ||
+        presetParam === "fault"
+      ) {
+        setReplayPresetId(presetParam);
+      }
+      const modeParam = params.get("mode");
+      if (modeParam === "live" || modeParam === "replay") {
+        initialModeResolvedRef.current = true;
+        setModeResolved(true);
+        setDataSource(modeParam);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleDataSourceChange = useCallback((mode: DataSourceMode) => {
     initialModeResolvedRef.current = true;
