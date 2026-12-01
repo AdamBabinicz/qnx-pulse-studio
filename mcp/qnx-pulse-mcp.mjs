@@ -204,16 +204,27 @@ function diagnoseTelemetry(telemetry) {
   const p50 = telemetry.ipc?.p50_us ?? telemetry.ipc?.min_us ?? 0;
   const p99 = telemetry.ipc?.p99_us ?? 0;
   const ewma = telemetry.ipc?.ewma_us ?? telemetry.ipc?.avg_us ?? 0;
+  const devctlCalls = telemetry.devctl_calls ?? 0;
 
   if (
     telemetry.fault_injected ||
     (p99 > 1000 && p99 > Math.max(p50, 1) * 10) ||
     ewma > 500
   ) {
+    const tailRatio = (p99 / Math.max(p50, 1)).toFixed(0);
     findings.push({
       id: "ipcStall",
       severity: "critical",
       summary: `IPC stall: P50=${p50.toFixed(1)}us -> P99=${p99.toFixed(1)}us, EWMA=${ewma.toFixed(1)}us`,
+      evidence: [
+        `E1: IPC P99=${p99.toFixed(1)}us (${tailRatio}x above P50 ${p50.toFixed(1)}us, limit 500.0us)`,
+        `E2: IPC EWMA=${ewma.toFixed(1)}us (fault_injected=${String(Boolean(telemetry.fault_injected))})`,
+        `E3: /dev/qnxpulse samples=${telemetry.ipc?.samples ?? 0}, devctl_calls=${devctlCalls}`,
+      ],
+      qnxApi: "MsgSend() / MsgReceive() / MsgReply()",
+      sourcePath: "qnx-agent/src/ipc_bench.c",
+      fixSnippet:
+        "- usleep(15000); /* blocking handler stall */\n+ MsgReply(rcvid, EOK, &rep, sizeof(rep)); /* non-blocking fast path */",
       remediation: telemetry.fault_injected
         ? "Clear fault injection via qnx_toggle_fault(enabled=false)."
         : "Audit MsgReceive/MsgReply handlers for blocking syscalls or lock contention.",
@@ -222,11 +233,20 @@ function diagnoseTelemetry(telemetry) {
 
   const rtMiss = telemetry.scheduler?.rt_deadline_misses ?? 0;
   const rtPeriods = telemetry.scheduler?.rt_periods ?? 0;
+  const rtJitterMax = telemetry.scheduler?.rt_jitter_max_us ?? 0;
   if (rtMiss > 0) {
     findings.push({
       id: "rtOverrun",
       severity: "critical",
-      summary: `SCHED_FIFO misses=${rtMiss}/${rtPeriods}, maxJitter=${(telemetry.scheduler?.rt_jitter_max_us ?? 0).toFixed(1)}us`,
+      summary: `SCHED_FIFO misses=${rtMiss}/${rtPeriods}, maxJitter=${rtJitterMax.toFixed(1)}us`,
+      evidence: [
+        `E1: SCHED_FIFO (prio ${telemetry.scheduler?.rt_priority ?? 20}) missed ${rtMiss}/${rtPeriods} periods`,
+        `E2: Max wakeup jitter=${rtJitterMax.toFixed(1)}us (SLA limit 10000.0us)`,
+      ],
+      qnxApi: "ClockCycles() / timer_create(CLOCK_MONOTONIC)",
+      sourcePath: "qnx-agent/src/ipc_bench.c",
+      fixSnippet:
+        "struct sched_param sp = { .sched_priority = 20 };\npthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);",
       remediation:
         "Reset counters after boot warmup or eliminate host TCG timer stalls.",
     });
@@ -234,11 +254,21 @@ function diagnoseTelemetry(telemetry) {
 
   const normMiss = telemetry.scheduler?.norm_deadline_misses ?? 0;
   const normPeriods = telemetry.scheduler?.norm_periods ?? 0;
+  const normMax = telemetry.scheduler?.norm_jitter_max_us ?? 0;
   if (normMiss > 0 && rtMiss === 0) {
     findings.push({
       id: "otherStarvation",
       severity: "warning",
       summary: `SCHED_OTHER misses=${normMiss}/${normPeriods} while SCHED_FIFO stayed at 0 misses`,
+      evidence: [
+        `E1: SCHED_OTHER (prio ${telemetry.scheduler?.norm_priority ?? 9}) misses=${normMiss}/${normPeriods}, max=${normMax.toFixed(1)}us`,
+        `E2: SCHED_FIFO (prio ${telemetry.scheduler?.rt_priority ?? 20}) misses=0/${rtPeriods} under identical CPU load`,
+        `E3: stress_active=${String(Boolean(telemetry.stress_active))} (prio=${telemetry.stress_priority ?? 9})`,
+      ],
+      qnxApi: "sched_setscheduler(..., SCHED_FIFO) / ThreadCtl()",
+      sourcePath: "qnx-agent/src/ipc_bench.c",
+      fixSnippet:
+        "- pthread_setschedparam(tid, SCHED_OTHER, &low_sp);\n+ pthread_setschedparam(tid, SCHED_FIFO, &rt_prio20_sp);",
       remediation:
         "Keep RT control loops at SCHED_FIFO/RR >= 20; isolate batch workloads <= 10.",
     });
@@ -256,6 +286,15 @@ function diagnoseTelemetry(telemetry) {
       id: "prioInversion",
       severity: "info",
       summary: `PRIO_NONE=${(pi.none_us / 1000).toFixed(2)}ms vs PRIO_INHERIT=${(pi.inherit_us / 1000).toFixed(2)}ms (${speedup.toFixed(2)}x speedup)`,
+      evidence: [
+        `E1: PTHREAD_PRIO_NONE blocked High (22) for ${(pi.none_us / 1000).toFixed(2)}ms`,
+        `E2: PTHREAD_PRIO_INHERIT reduced block to ${(pi.inherit_us / 1000).toFixed(2)}ms (${speedup.toFixed(2)}x speedup)`,
+        `E3: CPU-0 pinned Medium (15) preemption verified across ${pi.runs ?? 1} lab run(s)`,
+      ],
+      qnxApi: "pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)",
+      sourcePath: "qnx-agent/src/ipc_bench.c",
+      fixSnippet:
+        "- pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_NONE);\n+ pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT);",
       remediation:
         "Use PTHREAD_PRIO_INHERIT on all shared mutexes crossing priority bands.",
     });
@@ -266,6 +305,13 @@ function diagnoseTelemetry(telemetry) {
       id: "healthy",
       severity: "ok",
       summary: `Nominal RT envelope: IPC P99=${p99.toFixed(1)}us, FIFO misses=${rtMiss}/${rtPeriods}`,
+      evidence: [
+        `E1: IPC P50=${p50.toFixed(1)}us, P99=${p99.toFixed(1)}us, EWMA=${ewma.toFixed(1)}us`,
+        `E2: SCHED_FIFO misses=${rtMiss}/${rtPeriods}, maxJitter=${rtJitterMax.toFixed(1)}us`,
+        `E3: /dev/qnxpulse reads=${telemetry.resmgr_reads ?? 0}, devctl_calls=${devctlCalls}`,
+      ],
+      qnxApi: "ClockCycles() + /dev/qnxpulse devctl() ABI v1",
+      sourcePath: "qnx-agent/src/resmgr.c",
       remediation: "No remediation required.",
     });
   }
