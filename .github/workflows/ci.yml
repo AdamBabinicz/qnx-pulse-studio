@@ -75,7 +75,8 @@ jobs:
             const byId = new Map(lines.map((m) => [m.id, m]));
             const perfetto = JSON.parse(byId.get(4).result.content[0].text);
             const preFixSarif = JSON.parse(byId.get(5).result.content[0].text);
-            const postFixSarif = JSON.parse(byId.get(6).result.content[0].text);
+            const postFixPayload = JSON.parse(byId.get(6).result.content[0].text);
+            const postFixSarif = postFixPayload.after ?? postFixPayload;
             if (!Array.isArray(perfetto.traceEvents) || perfetto.traceEvents.length === 0) throw new Error("Empty Perfetto trace");
             if (preFixSarif.version !== "2.1.0" || preFixSarif.runs[0].results.length < 2) throw new Error("Expected pre-fix SARIF findings");
             if (postFixSarif.version !== "2.1.0") throw new Error("Invalid post-fix SARIF");
