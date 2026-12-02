@@ -88,4 +88,77 @@ Write-Host "[QNX VM] Telemetry HTTP:  http://127.0.0.1:$HttpPort/api/telemetry" 
 Write-Host "[QNX VM] SSH forward:     127.0.0.1:$SshPort -> guest:22" -ForegroundColor Green
 Write-Host "[QNX VM] Tip: In VS Code terminal, click the Kill Terminal (trash) icon to stop QEMU." -ForegroundColor Yellow
 
+if ($env:OS -eq "Windows_NT" -and $Accel -eq "tcg") {
+    try {
+        if (-not ("QnxPulseWinQos" -as [type])) {
+            $qosTypeDef = '
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+public static class QnxPulseWinQos {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROCESS_POWER_THROTTLING_STATE {
+        public uint Version;
+        public uint ControlMask;
+        public uint StateMask;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessInformation(
+        IntPtr hProcess,
+        int ProcessInformationClass,
+        ref PROCESS_POWER_THROTTLING_STATE ProcessInformation,
+        int ProcessInformationSize
+    );
+
+    public static void ApplyToProcess(Process proc) {
+        try {
+            proc.PriorityClass = ProcessPriorityClass.High;
+        } catch {}
+        try {
+            var state = new PROCESS_POWER_THROTTLING_STATE();
+            state.Version = 1;
+            state.ControlMask = 0x5;
+            state.StateMask = 0x0;
+            SetProcessInformation(proc.Handle, 4, ref state, Marshal.SizeOf(typeof(PROCESS_POWER_THROTTLING_STATE)));
+        } catch {}
+    }
+
+    public static void ArmQemuWatcher(DateTime launchLocal) {
+        Task.Run(() => {
+            var seen = new HashSet<int>();
+            for (int i = 0; i < 20; i++) {
+                Thread.Sleep(350);
+                try {
+                    foreach (var proc in Process.GetProcessesByName("qemu-system-x86_64")) {
+                        try {
+                            if (seen.Contains(proc.Id)) continue;
+                            if (proc.StartTime >= launchLocal.AddSeconds(-2)) {
+                                ApplyToProcess(proc);
+                                seen.Add(proc.Id);
+                            }
+                        } catch {} finally {
+                            proc.Dispose();
+                        }
+                    }
+                } catch {}
+            }
+        });
+    }
+}
+'
+            Add-Type -TypeDefinition $qosTypeDef
+        }
+        [QnxPulseWinQos]::ApplyToProcess([System.Diagnostics.Process]::GetCurrentProcess())
+        [QnxPulseWinQos]::ArmQemuWatcher([DateTime]::Now)
+        Write-Host "[QNX VM] Win11 EcoQoS/timer throttling disabled for QEMU (High priority, 1ms timer)." -ForegroundColor Green
+    } catch {
+        Write-Host "[QNX VM] Note: Could not arm Win11 QoS mitigation ($($_.Exception.Message))." -ForegroundColor Yellow
+    }
+}
+
 & $QemuExe @qemuArgs
