@@ -12,10 +12,9 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const SITE_TITLE =
-  "QNX Pulse Studio — Active /dev/qnxpulse Kernel Agent, SLA Gate & MCP Workbench";
+const SITE_TITLE = "QNX Pulse Studio — /dev/qnxpulse SLA & MCP Cockpit";
 const SITE_DESCRIPTION =
-  "Closed-loop QNX 8.0 microkernel determinism workbench (/dev/qnxpulse + devctl ABI v1 + ClockCycles): 15.81x Priority Inversion Lab, 0/602 vs 354/602 E3 starvation proof, Perfetto & SARIF 2.1.0 CI gates, 9-tool MCP server, and zero-VM Offline Replay.";
+  "QNX 8.0 kernel workbench (/dev/qnxpulse, ClockCycles): 15.81x PI Lab, 0/602 vs 354/602 E3 proof, Perfetto/SARIF 2.1.0 CI, 9-tool MCP & Offline Replay.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://qnxpulse.vercel.app"),
