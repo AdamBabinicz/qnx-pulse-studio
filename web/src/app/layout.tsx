@@ -12,9 +12,9 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const SITE_TITLE = "QNX Pulse Studio — /dev/qnxpulse SLA & MCP Cockpit";
+const SITE_TITLE = "QNX Pulse Studio: Priority, Stress & MCP Workbench";
 const SITE_DESCRIPTION =
-  "QNX 8.0 kernel workbench (/dev/qnxpulse, ClockCycles): 15.81x PI Lab, 0/602 vs 354/602 E3 proof, Perfetto/SARIF 2.1.0 CI, 9-tool MCP & Offline Replay.";
+  "QNX 8.0 SLA workbench (/dev/qnxpulse, ClockCycles): 15.81x Priority Inversion Lab, 0/602 vs 354/602 stress misses, Perfetto, SARIF 2.1.0 & 9-tool MCP.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://qnxpulse.vercel.app"),
