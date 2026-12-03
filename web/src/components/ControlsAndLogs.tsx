@@ -257,12 +257,12 @@ export function ControlsAndLogs({
               {dict.slogs.subtitle}
             </p>
           </div>
-          <Terminal className="h-4 w-4 text-slate-400" />
+          <Terminal className="h-4 w-4 text-slate-400" aria-hidden="true" />
         </div>
 
         <div className="mt-4 max-h-72 overflow-y-auto rounded-lg border border-slate-100 bg-slate-50 p-2 font-mono text-xs dark:border-slate-800 dark:bg-slate-950/70">
           {slogs.length === 0 ? (
-            <div className="flex h-36 items-center justify-center text-slate-500 dark:text-slate-400">
+            <div className="flex h-36 items-center justify-center text-slate-600 dark:text-slate-400">
               {dict.slogs.empty}
             </div>
           ) : (
@@ -274,7 +274,7 @@ export function ControlsAndLogs({
                     key={`${entry.timestamp_ms}-${idx}`}
                     className="flex flex-wrap items-center gap-2 px-2 py-2"
                   >
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                    <span className="text-[11px] text-slate-600 dark:text-slate-400">
                       {formatLogTime(entry.timestamp_ms)}
                     </span>
                     <span
