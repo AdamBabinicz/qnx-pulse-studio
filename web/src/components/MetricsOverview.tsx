@@ -317,7 +317,7 @@ export function MetricsOverview({
                 <span className="text-slate-500 dark:text-slate-400">
                   {dict.charts.samples}:{" "}
                   <strong className="text-slate-900 dark:text-white">
-                    {telemetry.ipc.samples.toLocaleString()}
+                    {telemetry.ipc.samples.toLocaleString("en-US")}
                   </strong>
                 </span>
                 <span className="text-slate-500 dark:text-slate-400">
@@ -588,7 +588,7 @@ export function MetricsOverview({
 
           <div className="mt-5 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 font-mono text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
             <div className="flex justify-between gap-2">
-              <span>OS / Arch</span>
+              <span>{dict.charts.osArchLabel}</span>
               <span className="truncate font-semibold text-slate-900 dark:text-slate-200">
                 {telemetry
                   ? `${telemetry.os_version} (${telemetry.arch})`
@@ -596,7 +596,7 @@ export function MetricsOverview({
               </span>
             </div>
             <div className="mt-1 flex justify-between gap-2">
-              <span>Hostname</span>
+              <span>{dict.charts.hostnameLabel}</span>
               <span className="truncate font-semibold text-slate-900 dark:text-slate-200">
                 {telemetry ? telemetry.hostname : "—"}
               </span>
@@ -966,12 +966,18 @@ export function MetricsOverview({
         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {[
             { label: dict.proof.items.resmgr, src: "qnx-agent/src/resmgr.c" },
-            { label: dict.proof.items.devctl, src: "qnx-agent/src/pulse_devctl.h" },
+            {
+              label: dict.proof.items.devctl,
+              src: "qnx-agent/src/pulse_devctl.h",
+            },
             { label: dict.proof.items.ipc, src: "qnx-agent/src/ipc_bench.c" },
             { label: dict.proof.items.clock, src: "qnx-agent/src/ipc_bench.c" },
             { label: dict.proof.items.sched, src: "qnx-agent/src/ipc_bench.c" },
             { label: dict.proof.items.pi, src: "qnx-agent/src/ipc_bench.c" },
-            { label: dict.proof.items.proc, src: "qnx-agent/src/proc_and_slog.c" },
+            {
+              label: dict.proof.items.proc,
+              src: "qnx-agent/src/proc_and_slog.c",
+            },
             { label: dict.proof.items.mcp, src: "mcp/qnx-pulse-mcp.mjs" },
           ].map((item) => (
             <div

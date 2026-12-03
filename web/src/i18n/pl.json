@@ -7,7 +7,8 @@
   "nav": {
     "telemetry": "Telemetria na żywo",
     "processes": "Inspektor procesów",
-    "buildValidator": "Walidator .build"
+    "buildValidator": "Walidator .build",
+    "ariaLabel": "Widoki obszaru roboczego"
   },
   "connection": {
     "targetLabel": "Adres celu",
@@ -87,7 +88,9 @@
     "prioInvNone": "PTHREAD_PRIO_NONE (WYŁ.)",
     "prioInvInherit": "PTHREAD_PRIO_INHERIT (WŁ.)",
     "prioInvSpeedup": "Przyspieszenie",
-    "prioInvNotRun": "Uruchom poniżej test PI A/B Lab, aby zmierzyć dziedziczenie priorytetów na żywym jądrze."
+    "prioInvNotRun": "Uruchom poniżej test PI A/B Lab, aby zmierzyć dziedziczenie priorytetów na żywym jądrze.",
+    "osArchLabel": "System / Arch.",
+    "hostnameLabel": "Nazwa hosta"
   },
   "controls": {
     "title": "Obciążenie celu i testy jądra",
@@ -269,7 +272,8 @@
     "passedDetail": "Nie wykryto sterowników io-pkt, niebezpiecznych uprawnień ani brakujących dyrektyw rdzenia.",
     "linePrefix": "Linia",
     "fixPrefix": "Poprawka:",
-    "emptyPrompt": "Wklej plik QNX .build lub załaduj szablon powyżej, aby uruchomić analizę statyczną."
+    "emptyPrompt": "Wklej plik QNX .build lub załaduj szablon powyżej, aby uruchomić analizę statyczną.",
+    "editorAriaLabel": "Edytor pliku QNX .build"
   },
   "rules": {
     "QNX_UNMATCHED_CLOSE_BRACE": {

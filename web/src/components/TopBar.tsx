@@ -272,7 +272,7 @@ export function TopBar({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
           <nav
             className="flex flex-wrap items-center gap-1.5"
-            aria-label="Workspace views"
+            aria-label={dict.nav.ariaLabel}
           >
             <button
               type="button"

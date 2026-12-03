@@ -7,7 +7,8 @@
   "nav": {
     "telemetry": "Live Telemetry",
     "processes": "Process Inspector",
-    "buildValidator": ".build Validator"
+    "buildValidator": ".build Validator",
+    "ariaLabel": "Workspace views"
   },
   "connection": {
     "targetLabel": "Target Endpoint",
@@ -87,7 +88,9 @@
     "prioInvNone": "PTHREAD_PRIO_NONE (OFF)",
     "prioInvInherit": "PTHREAD_PRIO_INHERIT (ON)",
     "prioInvSpeedup": "Speedup",
-    "prioInvNotRun": "Run the PI A/B Lab control below to measure live kernel priority inheritance."
+    "prioInvNotRun": "Run the PI A/B Lab control below to measure live kernel priority inheritance.",
+    "osArchLabel": "OS / Arch",
+    "hostnameLabel": "Hostname"
   },
   "controls": {
     "title": "Target Stress & Kernel Labs",
@@ -269,7 +272,8 @@
     "passedDetail": "No legacy io-pkt drivers, permission hazards, or missing core directives detected.",
     "linePrefix": "Line",
     "fixPrefix": "Fix:",
-    "emptyPrompt": "Paste a QNX .build file or load a preset above to run static analysis."
+    "emptyPrompt": "Paste a QNX .build file or load a preset above to run static analysis.",
+    "editorAriaLabel": "QNX buildfile editor"
   },
   "rules": {
     "QNX_UNMATCHED_CLOSE_BRACE": {

@@ -108,12 +108,13 @@ export function formatLogTime(timestampMs: number): string {
     return "--:--:--";
   }
   const d = new Date(timestampMs);
-  return d.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
+  if (Number.isNaN(d.getTime())) {
+    return "--:--:--";
+  }
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  const ss = String(d.getUTCSeconds()).padStart(2, "0");
+  return `${hh}:${mm}:${ss} UTC`;
 }
 
 export function downloadTelemetryTrace(

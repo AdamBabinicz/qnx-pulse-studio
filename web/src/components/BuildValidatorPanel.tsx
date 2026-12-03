@@ -298,7 +298,7 @@ export function BuildValidatorPanel({ dict }: BuildValidatorPanelProps) {
               }}
               spellCheck={false}
               rows={18}
-              aria-label="QNX buildfile editor"
+              aria-label={dict.validator.editorAriaLabel}
               className="w-full flex-1 resize-y rounded-b-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-cyan-500 dark:border-slate-800 dark:bg-slate-950/80 dark:text-slate-100"
             />
           </div>
