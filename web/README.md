@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# QNX Pulse Studio — Next.js 16 Host Cockpit (`web/`)
+
+Browser-based real-time observability cockpit, **Offline Trace Replay**, **A/B Trace Comparison**, **Evidence-Constrained Pulse Copilot**, **Perfetto JSON Exporter**, and **QNX 8.0 `.build` Static Analyzer + Auto-Fixer (`SARIF 2.1.0`)** for **QNX Neutrino RTOS 8.0**.
+
+- **Live Zero-VM Cockpit (Vercel Offline Replay):** **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)**
+- **Demo Video (YouTube — Jury Walkthrough):** **[https://www.youtube.com/watch?v=VXCGtJHbqvw](https://www.youtube.com/watch?v=VXCGtJHbqvw)**
+- **Official Devpost Submission:** **[devpost.com/software/qnx-pulse-studio-m49d2c](https://devpost.com/software/qnx-pulse-studio-m49d2c)**
+- **Main Repository & Architecture:** **[../README.md](../README.md)**
+- **Step-by-Step Codelab:** **[../CODELAB.md](../CODELAB.md)**
 
 ## Getting Started
 
-First, run the development server:
+Run the development server from `web/`:
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open **[http://localhost:3000](http://localhost:3000)** in your browser:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Localhost (`localhost` / `127.0.0.1`):** Automatically polls a live QNX 8.0 target agent at `http://127.0.0.1:8080` via the `/api/qnx` proxy (`?mode=replay` forces Offline Replay).
+- **Cloud / Vercel (`https://qnxpulse.vercel.app`):** Automatically starts in **Zero-VM Offline Replay** with authentic QNX 8.0 captures (`Baseline`, `E3 Starvation + PI Lab`, `IPC 15ms Fault Stall`), a 4-step **Incident Loop**, and custom JSON upload.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Verification & Production Build
 
-## Learn More
+```bash
+npm test
+npm run lint
+npx tsc --noEmit
+npm run build
+```
 
-To learn more about Next.js, take a look at the following resources:
+- `npm test` executes `tests/studio.test.mjs` (14 automated host tests, including 100% `en.json` / `pl.json` i18n key parity).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Environment & Deployment (`Vercel Root Directory = web`)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Optional server-side environment variables used by `src/app/api/qnx/route.ts`:
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `PULSE_API_TOKEN` — Optional shared secret sent as `X-Pulse-Token` when proxying requests to a protected `qnx-pulse-agent` target.
+- `QNX_ALLOWED_TARGETS` — Optional comma-separated allowlist of remote hostnames/ports for `/api/qnx` (defaults to loopback and private RFC1918 LAN IPv4 addresses).

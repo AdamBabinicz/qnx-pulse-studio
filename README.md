@@ -5,6 +5,7 @@
 Built for **QNX Global Hackathon 2026** (_Developer Tooling & Host Tools_ · _Best Use of QNX-specific Technologies_ · _Best Codelab / Tutorial_).
 
 - **Live Zero-VM Cockpit (Vercel Offline Replay):** **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)**
+- **Demo Video (YouTube — Jury Walkthrough):** **[https://www.youtube.com/watch?v=VXCGtJHbqvw](https://www.youtube.com/watch?v=VXCGtJHbqvw)**
 - **Official Devpost Submission:** **[devpost.com/software/qnx-pulse-studio-m49d2c](https://devpost.com/software/qnx-pulse-studio-m49d2c)**
 - **Guided Step-by-Step Codelab:** **[CODELAB.md](./CODELAB.md)**
 - **Agent-Readable Index:** **[llms.txt](./llms.txt)**
@@ -13,14 +14,18 @@ QNX Pulse Studio pairs a ~3,400-LOC native C11 target agent (`qnx-pulse-agent`) 
 
 ---
 
-## Visual Showcase (QNX 8.0 QEMU, Cockpit, Perfetto & SARIF 2.1.0)
+## Visual Showcase (Demo Video, QNX 8.0 QEMU, Cockpit, Perfetto & SARIF 2.1.0)
 
-| Live QNX 8.0 Target (`/dev/qnxpulse` + `devctl()` ABI v1) | Next.js Cockpit (Offline Replay, E3, PI Lab `13.99x` & Copilot) |
-| :---: | :---: |
+[![Watch the QNX Pulse Studio Jury Walkthrough on YouTube](https://i.ytimg.com/vi/VXCGtJHbqvw/maxresdefault.jpg)](https://www.youtube.com/watch?v=VXCGtJHbqvw)
+
+_Click above to watch the full walkthrough on YouTube: **[youtube.com/watch?v=VXCGtJHbqvw](https://www.youtube.com/watch?v=VXCGtJHbqvw)**._
+
+|                            Live QNX 8.0 Target (`/dev/qnxpulse` + `devctl()` ABI v1)                             |                                                     Next.js Cockpit (Offline Replay, E3, PI Lab `13.99x` & Copilot)                                                      |
+| :--------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![QNX 8.0 QEMU shell showing /dev/qnxpulse and qnxpulse-ctl --snapshot](./docs/screenshots/01-qemu-qnx8-cli.png) | ![QNX Pulse Studio cockpit showing Offline Replay, A/B compare, E3 starvation, Priority Inversion Lab 13.99x, and Copilot](./docs/screenshots/02-vercel-replay-tour.png) |
 
-| Perfetto Multi-Track Timeline (`ui.perfetto.dev`) | QNX 8.0 `.build` Auto-Fix Diff | GitHub Code Scanning (`SARIF 2.1.0`) |
-| :---: | :---: | :---: |
+|                                            Perfetto Multi-Track Timeline (`ui.perfetto.dev`)                                             |                                     QNX 8.0 `.build` Auto-Fix Diff                                      |                                                   GitHub Code Scanning (`SARIF 2.1.0`)                                                   |
+| :--------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Perfetto multi-track timeline showing QNX IPC bursts, scheduler jitter, PI Lab and slog2](./docs/screenshots/04-perfetto-timeline.png) | ![QNX 8.0 .build Static Analyzer & Auto-Fix diff preview](./docs/screenshots/05-build-autofix-diff.png) | ![GitHub Security Code Scanning tab showing SARIF 2.1.0 findings from QNX Pulse Studio](./docs/screenshots/06-github-sarif-security.png) |
 
 ---

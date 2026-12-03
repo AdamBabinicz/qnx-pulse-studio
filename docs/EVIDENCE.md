@@ -6,6 +6,9 @@ All telemetry below was captured directly from `qnx-pulse-agent` running nativel
 
 Reproducible JSON snapshots are stored in [`samples/`](../samples/) and bundled inside [`web/src/data/samples/`](../web/src/data/samples/) for **Offline Trace Replay**.
 
+- **Demo Video Walkthrough (YouTube):** **[https://www.youtube.com/watch?v=VXCGtJHbqvw](https://www.youtube.com/watch?v=VXCGtJHbqvw)**
+- **Interactive Zero-VM Offline Replay:** **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)**
+
 ---
 
 ## 1. Baseline Real-Time Envelope (`samples/qnx8-baseline.json`)

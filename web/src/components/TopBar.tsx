@@ -218,16 +218,21 @@ export function TopBar({
 
             {/* Scalable multi-language selector */}
             <div
-              className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-900"
+              role="group"
               aria-label={dict.language.label}
+              className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-900"
             >
-              <Globe className="mx-1.5 h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+              <Globe
+                aria-hidden="true"
+                className="mx-1.5 h-3.5 w-3.5 text-slate-500 dark:text-slate-400"
+              />
               {SUPPORTED_LOCALES.map((loc) => {
                 const active = locale === loc.code;
                 return (
                   <button
                     key={loc.code}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => onLocaleChange(loc.code)}
                     className={`rounded px-2 py-1 font-mono text-xs font-semibold transition-colors ${
                       active

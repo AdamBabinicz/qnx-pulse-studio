@@ -3,6 +3,7 @@
 **Estimated time:** 25-35 minutes
 **Target OS:** QNX Neutrino RTOS 8.0 (`x86_64`)
 **Host OS:** Windows 11 with QNX SDP 8.0, QEMU, VS Code, and Node.js 20+ (or **Zero-VM Offline Replay** anywhere at **[https://qnxpulse.vercel.app](https://qnxpulse.vercel.app)**)
+**Video Walkthrough (YouTube):** **[https://www.youtube.com/watch?v=VXCGtJHbqvw](https://www.youtube.com/watch?v=VXCGtJHbqvw)**
 
 In this hands-on codelab, you will build, boot, instrument, and gate a complete **QNX 8.0** developer & AI-ready tooling stack:
 

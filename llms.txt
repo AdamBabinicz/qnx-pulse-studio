@@ -4,6 +4,7 @@
 
 QNX Pulse Studio implements a closed `Measure -> Judge -> Fix` engineering loop on **QNX Neutrino RTOS 8.0**:
 - **Live Interactive Cockpit (Auto Offline Replay on cloud, Live 1s polling on localhost):** https://qnxpulse.vercel.app
+- **Demo Video (YouTube — Jury Walkthrough):** https://www.youtube.com/watch?v=VXCGtJHbqvw
 - **Source Repository (MIT License):** https://github.com/AdamBabinicz/qnx-pulse-studio
 - **Official Devpost Submission:** https://devpost.com/software/qnx-pulse-studio-m49d2c
 - **Distinguishing Core:** Not a passive offline log parser and not a read-only LLM wrapper. It compiles a ~3,400-LOC C11 target agent and native CLI (`qnxpulse-ctl`) directly on QNX 8.0 (`qcc -Wall -Wextra`, 0 warnings), executes live microkernel experiments, enforces deterministic `PASS/FAIL` SLA gates, and exposes 9 active MCP tools.
