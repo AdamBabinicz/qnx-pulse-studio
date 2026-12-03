@@ -38,6 +38,9 @@ const JSON_LD = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://qnxpulse.vercel.app"),
+  alternates: {
+    canonical: "/",
+  },
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
   openGraph: {
