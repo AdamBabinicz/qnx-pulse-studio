@@ -16,6 +16,26 @@ const SITE_TITLE = "QNX Pulse Studio: Priority, Stress & MCP Workbench";
 const SITE_DESCRIPTION =
   "QNX 8.0 SLA workbench (/dev/qnxpulse, ClockCycles): 15.81x Priority Inversion Lab, 0/602 vs 354/602 stress misses, Perfetto, SARIF 2.1.0 & 9-tool MCP.";
 
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "QNX Pulse Studio",
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "QNX Neutrino 8.0, Linux, macOS, Windows",
+  url: "https://qnxpulse.vercel.app",
+  codeRepository: "https://github.com/AdamBabinicz/qnx-pulse-studio",
+  description: SITE_DESCRIPTION,
+  author: {
+    "@type": "Person",
+    name: "Adam Babinicz",
+  },
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "USD",
+  },
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://qnxpulse.vercel.app"),
   title: SITE_TITLE,
@@ -44,6 +64,12 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c"),
+          }}
+        />
         {children}
       </body>
     </html>
