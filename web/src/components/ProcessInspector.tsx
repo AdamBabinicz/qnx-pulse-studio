@@ -86,7 +86,7 @@ export function ProcessInspector({
     if (typeof ms !== "number" || !Number.isFinite(ms)) {
       return "—";
     }
-    return `${ms.toLocaleString()} ms`;
+    return `${ms.toLocaleString("en-US")} ms`;
   };
 
   const countDisplay =
